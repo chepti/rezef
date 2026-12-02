@@ -212,7 +212,7 @@ export default function YearTimeline({
         {topics.map((t) => {
           const r = rangeOf(t);
           if (!r) return null;
-          return <span key={t.id} className="absolute top-1/2 h-[3px] -translate-y-1/2 rounded-full" style={{ right: right(r.s), width: span(r.s, r.e), background: t.color }} title={t.name} aria-hidden />;
+          return <span key={t.id} className="absolute bottom-[5px] h-[2px] rounded-full opacity-60" style={{ right: right(r.s), width: span(r.s, r.e), background: t.color }} title={t.name} aria-hidden />;
         })}
         {cal.marks.map((m) => (
           <span
