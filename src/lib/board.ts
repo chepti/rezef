@@ -168,9 +168,21 @@ export async function createTopic(groupId: number, teacherId: number, name?: str
 }
 
 // שם ומקום של נושא. index = המקום החדש ברשימת הנושאים (0 = ראשון).
-export async function updateTopic(topicId: number, teacherId: number, patch: { name?: string; index?: number }) {
+export async function updateTopic(
+  topicId: number,
+  teacherId: number,
+  patch: { name?: string; index?: number; startDate?: string | null; endDate?: string | null },
+) {
   const db = await getDb();
   const { topic } = await ownedTopic(topicId, teacherId);
+
+  // תקופת הנושא על הציר השנתי. null מנקה, והסוף לא לפני ההתחלה.
+  if (patch.startDate !== undefined || patch.endDate !== undefined) {
+    const startDate = patch.startDate === undefined ? topic.startDate : patch.startDate;
+    const endDate = patch.endDate === undefined ? topic.endDate : patch.endDate;
+    if (startDate && endDate && endDate < startDate) throw new HttpError(400, "סוף הנושא לפני תחילתו");
+    await db.update(topics).set({ startDate, endDate }).where(eq(topics.id, topicId));
+  }
 
   if (patch.name !== undefined) {
     const clean = patch.name.trim();

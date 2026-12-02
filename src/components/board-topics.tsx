@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useDroppable } from "@dnd-kit/core";
 import { Plus } from "lucide-react";
 
-export type Topic = { id: number; name: string; color: string };
+export type Topic = { id: number; name: string; color: string; startDate?: string | null; endDate?: string | null };
 
 // גוון בהיר של צבע הנושא: משמש לשונית ולרקע של האזור שמכיל את השיעורים שלו.
 export const topicTint = (color: string, percent: number) => `color-mix(in srgb, ${color} ${percent}%, white)`;

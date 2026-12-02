@@ -99,6 +99,13 @@
       "when": 1796237896594,
       "tag": "0013_handy_logan",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796239033609,
+      "tag": "0014_easy_nighthawk",
+      "breakpoints": true
     }
   ]
 }

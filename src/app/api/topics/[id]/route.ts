@@ -6,6 +6,8 @@ import { numId, readJson, withTeacher } from "@/lib/http";
 const patchSchema = z.object({
   name: z.string().min(1).max(60).optional(),
   index: z.number().int().min(0).optional(),
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
 });
 
 export async function PATCH(req: Request, ctx: RouteContext<"/api/topics/[id]">) {

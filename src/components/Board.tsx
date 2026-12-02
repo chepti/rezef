@@ -22,6 +22,7 @@ import { CSS } from "@dnd-kit/utilities";
 import TopicBar, { type Topic, topicTint } from "./board-topics";
 import { ScrollArrows, LessonTimeline } from "./board-scroller";
 import FlowGuide from "./board-flow";
+import YearTimeline from "./board-year";
 import Tour, { startTour } from "./Tour";
 import { BOARD_TOUR } from "@/lib/tours";
 import PublishDialog, { type Terms } from "./board-publish";
@@ -2405,6 +2406,15 @@ export default function Board({ groupId }: { groupId: number }) {
       >
         <div className="mx-auto max-w-[110rem] flex gap-5 items-start">
           <div className="min-w-0 flex-1">
+            <YearTimeline
+              groupId={groupId}
+              topics={data.topics.map((t) => ({ id: t.id, name: t.name, color: t.color, startDate: t.startDate ?? null, endDate: t.endDate ?? null }))}
+              onTopicDates={(id, dates) => {
+                // התקופה מתעדכנת מיד על המסך ונשמרת ברקע.
+                setData((d) => (d ? { ...d, topics: d.topics.map((t) => (t.id === id ? { ...t, ...dates } : t)) } : d));
+                api(`/api/topics/${id}`, "PATCH", dates).catch(() => setError("שמירת התקופה נכשלה"));
+              }}
+            />
             <TopicBar
               topics={data.topics}
               lessonCounts={lessonCounts}

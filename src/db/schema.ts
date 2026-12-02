@@ -68,6 +68,21 @@ export const topics = pgTable("topics", {
   position: integer("position").notNull(),
   name: text("name").notNull(),
   color: text("color").notNull(),
+  // תקופה משוערת על הציר השנתי (YYYY-MM-DD). שניהם ריקים = הנושא לא מסומן על הציר.
+  startDate: text("start_date"),
+  endDate: text("end_date"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+// אירוע שהמורה נעצה על הציר השנתי של הקבוצה: מבחן, שיעור שמתבטל, או כל דבר אחר.
+export const timelineEvents = pgTable("timeline_events", {
+  id: serial("id").primaryKey(),
+  groupId: integer("group_id")
+    .notNull()
+    .references(() => groups.id, { onDelete: "cascade" }),
+  date: text("date").notNull(),
+  kind: text("kind").notNull().default("other"),
+  title: text("title").notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
