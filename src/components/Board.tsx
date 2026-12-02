@@ -11,6 +11,7 @@ import {
   type DragStartEvent,
   PointerSensor,
   pointerWithin,
+  useDndMonitor,
   useDraggable,
   useDroppable,
   useSensor,
@@ -57,6 +58,7 @@ import {
   ExternalLink,
   EyeOff,
   GraduationCap,
+  MapPinXInside,
   MonitorPlay,
   MoreHorizontal,
   Pin,
@@ -1094,6 +1096,41 @@ function toPeerCards(data: PeerResponse): WhCard[] {
   }));
 }
 
+// אזור "לא קשור": גוררים אליו פריט מההצעות כדי ללמד את החיפוש שהוא לא שייך להקשר הזה. בלי סמל על כל כרטיס.
+function UnrelatedZone({ context, onFlagged }: { context: string; onFlagged: (postId: number, title: string) => void }) {
+  const { setNodeRef, isOver } = useDroppable({ id: "unrelated-zone" });
+  const [dragging, setDragging] = useState(false);
+  useDndMonitor({
+    onDragStart: (e) => setDragging(String(e.active.id).startsWith("wh-os-")),
+    onDragCancel: () => setDragging(false),
+    onDragEnd: (e) => {
+      setDragging(false);
+      if (e.over?.id !== "unrelated-zone") return;
+      const card = (e.active.data.current as { card?: WhCard } | undefined)?.card;
+      if (!card || card.kind !== "os" || !context) return;
+      onFlagged(card.postId, card.title);
+      api("/api/warehouse/flag", "POST", { postId: card.postId, context }).catch(() => {});
+    },
+  });
+  return (
+    <div
+      ref={setNodeRef}
+      data-tip="גוררים לכאן פריט שלא קשור למה שחיפשתם, והוא לא יוצע שוב בחיפוש דומה"
+      aria-label="לא קשור: גוררים לכאן פריט שלא קשור לחיפוש"
+      className={`flex items-center justify-center gap-2 rounded-full border-2 border-dashed transition-all ${
+        isOver
+          ? "h-14 border-coral bg-coral/10 text-coral"
+          : dragging
+            ? "h-14 border-coral/60 bg-white text-coral"
+            : "h-10 border-line text-muted"
+      }`}
+    >
+      <MapPinXInside size={dragging ? 24 : 20} strokeWidth={2} aria-hidden />
+      {dragging && <span className="text-xs font-medium">לא קשור</span>}
+    </div>
+  );
+}
+
 function Warehouse({
   groupId,
   usedUrls,
@@ -1116,12 +1153,21 @@ function Warehouse({
   // שם השיעור הפעיל משמש כחיפוש, עד שהמורה מקלידה בעצמה או מסירה אותו. מתאפס במעבר לשיעור אחר.
   const [autoOff, setAutoOff] = useState<number | null>(null);
   const autoActive = autoQuery !== "" && autoOff !== autoKey && manualQ.trim() === "";
-  const [all, setAll] = useState(false);
+  // סינון לפי כיתה וסינון לפי תחום: אפשר לשחרר כל אחד לבד. שניהם משוחררים = כל המאגר.
+  const [relaxClass, setRelaxClass] = useState(false);
+  const [relaxSubject, setRelaxSubject] = useState(false);
+  const all = relaxClass && relaxSubject;
   const typed = manualQ.trim();
+  // ההקשר של החיפוש הנוכחי, לסימון "לא קשור": מה שהוקלד, או שם השיעור והנושא.
+  const flagContext = typed || `${autoActive ? autoQuery : ""} ${topicName}`.trim();
+  const [hiddenPosts, setHiddenPosts] = useState<Set<number>>(new Set());
+  const [flagNote, setFlagNote] = useState<{ postId: number; title: string; context: string } | null>(null);
 
   // חיפוש שהוקלד: רק התוצאות שלו. לפי שם השיעור: קודם מה שקשור לשיעור ולנושא, ורק אחריו שאר הכיתה והתחום.
   const tiers: Tier[] = useMemo(() => {
-    const scope: Record<string, string> = all ? { all: "1" } : {};
+    const scope: Record<string, string> = all
+      ? { all: "1" }
+      : { ...(relaxClass ? { noClass: "1" } : {}), ...(relaxSubject ? { noSubject: "1" } : {}) };
     if (typed) return [{ label: "", query: { ...scope, q: typed } }];
     // ראשונים: פריטים מרצפים משותפים של מורים שאני עוקבת אחריהם (לפי ההיקף שבחרתי לכל אחת), גם מה שאינו במאגר הרשמי.
     const peers: Tier = { label: "ממורים שאת עוקבת אחריהם", source: "following", query: { q: autoActive ? autoQuery : "", topic: topicName } };
@@ -1133,7 +1179,7 @@ function Warehouse({
       ...(all ? [] : [{ label: "קשורים, מכיתות ומתחומים אחרים", query: { all: "1", ...related } }]),
       { label: all ? "עוד מהמאגר" : "עוד מהכיתה ומהתחום", query: scope },
     ];
-  }, [typed, autoActive, autoQuery, topicName, all]);
+  }, [typed, autoActive, autoQuery, topicName, all, relaxClass, relaxSubject]);
   const tiersKey = JSON.stringify(tiers);
 
   const [lists, setLists] = useState<WhCard[][]>([]);
@@ -1243,7 +1289,7 @@ function Warehouse({
   // פריט שהופיע בשכבה קודמת לא חוזר בשכבה שאחריה.
   const seen = new Set<string>();
   const sections = tiers.map((tier, i) => {
-    const cards = (lists[i] ?? []).filter((c) => !usedUrls.has(c.url) && !seen.has(c.key));
+    const cards = (lists[i] ?? []).filter((c) => !usedUrls.has(c.url) && !seen.has(c.key) && !(c.kind === "os" && hiddenPosts.has(c.postId)));
     cards.forEach((c) => seen.add(c.key));
     return { label: tier.label, cards };
   });
@@ -1314,19 +1360,48 @@ function Warehouse({
             <div className="flex flex-wrap gap-1 text-xs">
               {(
                 [
-                  [false, "לפי הכיתה והתחום"],
-                  [true, "כל המאגר"],
+                  [relaxClass, setRelaxClass, "לפי הכיתה", "כבוי: מוצגים פריטים מכל הכיתות"],
+                  [relaxSubject, setRelaxSubject, "לפי התחום", "כבוי: מוצגים פריטים מכל תחומי הדעת"],
                 ] as const
-              ).map(([val, label]) => (
+              ).map(([relaxed, set, label, offTip]) => (
                 <button
                   key={label}
-                  onClick={() => setAll(val)}
-                  className={`rounded-full border px-3 py-1 transition ${all === val ? "bg-blue-soft border-blue text-blue-dark" : "border-line bg-white text-muted"}`}
+                  onClick={() => set(!relaxed)}
+                  aria-pressed={!relaxed}
+                  data-tip={relaxed ? offTip : "פעיל: מוצגים רק פריטים שמתאימים לקבוצה. לחיצה משחררת את הסינון"}
+                  className={`rounded-full border px-3 py-1 transition ${!relaxed ? "bg-blue-soft border-blue text-blue-dark" : "border-line bg-white text-muted line-through"}`}
                 >
                   {label}
                 </button>
               ))}
             </div>
+            <UnrelatedZone
+              context={flagContext}
+              onFlagged={(postId, title) => {
+                setHiddenPosts((prev) => new Set(prev).add(postId));
+                setFlagNote({ postId, title, context: flagContext });
+              }}
+            />
+            {flagNote && (
+              <div className="flex items-center gap-1.5 rounded-2xl bg-white border border-line text-xs ps-3 pe-1 py-1" role="status">
+                <span className="truncate">הוסתר: {flagNote.title}</span>
+                <button
+                  className="btn-icon !px-2 !py-1 ms-auto shrink-0 text-blue-dark"
+                  onClick={() => {
+                    const n = flagNote;
+                    setFlagNote(null);
+                    setHiddenPosts((prev) => {
+                      const next = new Set(prev);
+                      next.delete(n.postId);
+                      return next;
+                    });
+                    api("/api/warehouse/flag", "DELETE", { postId: n.postId, context: n.context }).catch(() => {});
+                  }}
+                >
+                  ביטול
+                </button>
+              </div>
+            )}
           </>
         ) : (
           <PasteZone onUrls={pasteToWarehouse} busy={pasteBusy} compact />
@@ -1376,7 +1451,13 @@ function Warehouse({
               <div className="py-8 flex flex-col items-center gap-2 text-center">
                 <p className="text-muted text-sm">לא נמצאו פריטים חדשים</p>
                 {!all && (
-                  <button className="btn btn-ghost !py-1 text-xs" onClick={() => setAll(true)}>
+                  <button
+                    className="btn btn-ghost !py-1 text-xs"
+                    onClick={() => {
+                      setRelaxClass(true);
+                      setRelaxSubject(true);
+                    }}
+                  >
                     חיפוש בכל המאגר
                   </button>
                 )}
@@ -1600,7 +1681,7 @@ export default function Board({ groupId }: { groupId: number }) {
       const id = String(c.id);
       return isLesson ? id.startsWith("ls-") || id.startsWith("topic-") : !id.startsWith("ls-") && !id.startsWith("topic-");
     });
-    const isZone = (id: string) => id === "cross-zone" || id.startsWith("topic-");
+    const isZone = (id: string) => id === "cross-zone" || id === "unrelated-zone" || id.startsWith("topic-");
     const zone = pointerWithin({ ...args, droppableContainers: eligible }).find((c) => isZone(String(c.id)));
     if (zone) return [zone];
     return closestCorners({ ...args, droppableContainers: eligible.filter((c) => !isZone(String(c.id))) });
@@ -1790,6 +1871,11 @@ export default function Board({ groupId }: { groupId: number }) {
     const activeId = String(e.active.id);
     const overId = String(e.over.id);
     if (activeId === overId) return;
+    // "לא קשור" מטופל באזור עצמו (UnrelatedZone), כאן רק לא עושים כלום.
+    if (overId === "unrelated-zone") {
+      draggedCard.current = null;
+      return;
+    }
 
     // סדר שיעורים, או העברת שיעור לנושא אחר.
     if (activeId.startsWith("ls-")) {

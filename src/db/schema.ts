@@ -332,3 +332,20 @@ export const activityAttempts = pgTable(
   },
   (t) => [uniqueIndex("activity_attempts_key_idx").on(t.membershipId, t.lessonItemId, t.clientKey)],
 );
+
+// "לא קשור": מורה סימנה שפריט מהמאגר לא שייך לחיפוש מסוים (למשל "קשר כימי" מחזיר גרף במתמטיקה).
+// stems הם שורשי המילים של ההקשר, כדי שגם "קשרים כימיים" יתאימו.
+export const relevanceFlags = pgTable(
+  "relevance_flags",
+  {
+    id: serial("id").primaryKey(),
+    teacherId: integer("teacher_id")
+      .notNull()
+      .references(() => teachers.id, { onDelete: "cascade" }),
+    postId: integer("post_id").notNull(),
+    context: text("context").notNull(),
+    stems: text("stems").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => [uniqueIndex("relevance_flags_unique_idx").on(t.teacherId, t.postId, t.stems)],
+);
