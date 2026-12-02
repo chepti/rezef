@@ -2287,6 +2287,7 @@ export default function Board({ groupId }: { groupId: number }) {
               style={{
                 background: topicTint(topicColor, 12),
                 borderColor: topicTint(topicColor, 38),
+                marginTop: -1,
                 borderStartStartRadius: data.topics[0]?.id === currentTopicId ? 0 : undefined,
               }}
               aria-label={`שיעורים בנושא ${topicName || "הנוכחי"}`}

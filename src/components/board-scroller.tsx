@@ -78,8 +78,8 @@ export function LessonTimeline({
 }) {
   if (lessons.length === 0) return null;
   return (
-    <ol className="relative flex items-center gap-2.5 overflow-x-auto no-scrollbar py-2" aria-label="ציר השיעורים">
-      <span className="pointer-events-none absolute inset-x-1 top-1/2 h-[3px] -translate-y-1/2 rounded-full" style={{ background: color, opacity: 0.25 }} aria-hidden />
+    <ol className="relative flex items-center gap-2.5 overflow-x-auto no-scrollbar px-2 py-3" aria-label="ציר השיעורים">
+      <span className="pointer-events-none absolute inset-x-2 top-1/2 h-[3px] -translate-y-1/2 rounded-full" style={{ background: color, opacity: 0.25 }} aria-hidden />
       {lessons.map((l, i) => (
         <li key={l.id} className="relative shrink-0">
           <button

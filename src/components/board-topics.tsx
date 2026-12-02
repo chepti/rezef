@@ -87,7 +87,7 @@ export default function TopicBar({
   onAdd: () => void;
 }) {
   return (
-    <div className="flex items-end gap-1 overflow-x-auto no-scrollbar px-3 pb-px pt-1" role="tablist" aria-label="נושאים">
+    <div className="relative z-10 flex items-end gap-1 overflow-x-auto no-scrollbar pb-px pt-1" role="tablist" aria-label="נושאים">
       {topics.map((t) => (
         <Tab key={t.id} topic={t} lessonCount={lessonCounts[t.id] ?? 0} active={t.id === currentId} onSelect={() => onSelect(t.id)} onRename={(name) => onRename(t.id, name)} />
       ))}
