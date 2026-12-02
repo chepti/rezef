@@ -209,12 +209,10 @@ export default function YearTimeline({
         {cal.breaks.map((b) => (
           <span key={b.from} className="absolute top-1/2 h-[6px] -translate-y-1/2 rounded-full bg-ink/12" style={{ right: right(b.from), width: span(b.from, b.to) }} title={b.name} aria-hidden />
         ))}
-        {topics.map((t, i) => {
+        {topics.map((t) => {
           const r = rangeOf(t);
           if (!r) return null;
-          return (
-            <span key={t.id} className="absolute h-[3px] rounded-full opacity-60" style={{ right: right(r.s), width: span(r.s, r.e), top: 5 + (i % 3) * 3, background: t.color }} aria-hidden />
-          );
+          return <span key={t.id} className="absolute top-1/2 h-[3px] -translate-y-1/2 rounded-full" style={{ right: right(r.s), width: span(r.s, r.e), background: t.color }} title={t.name} aria-hidden />;
         })}
         {cal.marks.map((m) => (
           <span
@@ -320,27 +318,15 @@ export default function YearTimeline({
           ))}
         </div>
 
-        {/* נושאים: שורה לכל נושא; גוררים קצה, או את כל הפס */}
-        <div className="relative py-1">
-          {topics.map((t) => {
-            const r = rangeOf(t);
-            return (
-              <div
-                key={t.id}
-                className="relative h-7"
-                onPointerDown={(e) => {
-                  if (r) return;
-                  // נושא בלי תאריכים: לחיצה וגרירה על השורה יוצרת תקופה.
-                  const day = dayFromX(e.clientX);
-                  begin(e, { id: t.id, mode: "end", start: day, end: addDays(day, 13) > cal.end ? cal.end : addDays(day, 13), offset: 0 });
-                }}
-                onPointerMove={move}
-                onPointerUp={finish}
-                onPointerCancel={finish}
-                style={{ touchAction: "none", cursor: r ? undefined : "crosshair" }}
-              >
-                {r ? (
-                  <div className="group/bar absolute inset-y-1 rounded-full" style={{ right: right(r.s), width: span(r.s, r.e), background: `color-mix(in srgb, ${t.color} 30%, white)`, boxShadow: `inset 0 0 0 1.5px ${t.color}` }}>
+        {/* נושאים: בגובה אחד, כי הם רצים בזה אחר זה. נושא בלי תאריכים מקבל שורה משלו עד שמסמנים אותו */}
+        <div className="relative py-1" onPointerMove={move} onPointerUp={finish} onPointerCancel={finish} style={{ touchAction: "none" }}>
+          {topics.some((t) => rangeOf(t)) && (
+            <div className="relative h-7">
+              {topics.map((t) => {
+                const r = rangeOf(t);
+                if (!r) return null;
+                return (
+                  <div key={t.id} className="group/bar absolute inset-y-1 rounded-full hover:z-20" style={{ right: right(r.s), width: span(r.s, r.e), background: `color-mix(in srgb, ${t.color} 30%, white)`, boxShadow: `inset 0 0 0 1.5px ${t.color}` }}>
                     <span
                       className="absolute inset-0 flex cursor-grab items-center overflow-hidden px-3 text-[0.68rem] font-bold text-ink/80 active:cursor-grabbing"
                       onPointerDown={(e) => begin(e, { id: t.id, mode: "move", start: r.s, end: r.e, offset: dayDiff(r.s, dayFromX(e.clientX)) })}
@@ -372,12 +358,27 @@ export default function YearTimeline({
                       <X size={10} strokeWidth={2.5} />
                     </button>
                   </div>
-                ) : (
-                  <span className="pointer-events-none absolute inset-y-0 start-2 flex items-center gap-1.5 text-[0.68rem] text-muted">
-                    <span className="h-2 w-2 rounded-full" style={{ background: t.color }} />
-                    {t.name}: גוררים על השורה כדי לסמן תקופה
-                  </span>
-                )}
+                );
+              })}
+            </div>
+          )}
+          {topics.map((t) => {
+            if (rangeOf(t)) return null;
+            return (
+              <div
+                key={t.id}
+                className="relative h-7"
+                onPointerDown={(e) => {
+                  // נושא בלי תאריכים: לחיצה וגרירה על השורה יוצרת תקופה.
+                  const day = dayFromX(e.clientX);
+                  begin(e, { id: t.id, mode: "end", start: day, end: addDays(day, 13) > cal.end ? cal.end : addDays(day, 13), offset: 0 });
+                }}
+                style={{ cursor: "crosshair" }}
+              >
+                <span className="pointer-events-none absolute inset-y-0 start-2 flex items-center gap-1.5 text-[0.68rem] text-muted">
+                  <span className="h-2 w-2 rounded-full" style={{ background: t.color }} />
+                  {t.name}: גוררים על השורה כדי לסמן תקופה
+                </span>
               </div>
             );
           })}
