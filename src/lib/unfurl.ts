@@ -11,8 +11,35 @@ export type Unfurled = {
   kind: ItemKind;
   contentType: string;
   openstuffPostId: number | null;
-  meta: { classes?: string[]; subjects?: string[]; author?: string };
+  meta: { classes?: string[]; subjects?: string[]; author?: string; titleGeneric?: boolean };
 };
+
+// כותרות שאתרים מחזירים לבוטים או לאפליקציות שנבנות בדפדפן: אין בהן מידע על התוכן, והמורה צריכה לתת שם.
+const GENERIC_TITLES: RegExp[] = [
+  /^canva(\.link|\.com)?$/i,
+  /^לקוח לא נתמך/,
+  /unsupported client/i,
+  /^canva\s*[-–]\s*(sign|log)/i,
+  /^סרקוני\s*[·|-]\s*כל הכיתה/,
+  /^(just a moment|access denied|attention required|403 forbidden|404)/i,
+];
+export const isGenericTitle = (title: string | undefined | null) => !title || !title.trim() || GENERIC_TITLES.some((re) => re.test(title.trim()));
+
+const isCanva = (u: URL) => /(^|\.)canva\.(com|link)$/i.test(u.hostname);
+const isSirkuni = (u: URL) => u.hostname === "kartisim.sites.tab.bot";
+
+// Canva חוסמת גירוד של הדף (403), אבל כותרת של עיצוב ציבורי זמינה דרך oEmbed. קישור קצר (canva.link) נפתר קודם להפניה שלו.
+async function unfurlCanva(u: URL): Promise<Partial<Unfurled> | null> {
+  let design = u;
+  if (/(^|\.)canva\.link$/i.test(u.hostname)) {
+    const res = await safeFetch(u.toString());
+    design = new URL(res.finalUrl);
+  }
+  const m = design.pathname.match(/^\/design\/([\w-]+)\/([\w-]+)/);
+  if (!m) return null;
+  const shareUrl = `https://www.canva.com/design/${m[1]}/${m[2]}/view`;
+  return unfurlOembed(`https://www.canva.com/_oembed?url=${encodeURIComponent(shareUrl)}`);
+}
 
 // הקטגוריות של חומר פתוח. סוג תוכן הוא תמיד אחת מהן.
 export const CONTENT_TYPES = ["סרטון", "מצגת", "להדפסה", "מערך שיעור", "פעילות", "כלי דיגיטלי", "תבנית", "אחר"] as const;
@@ -171,6 +198,8 @@ export async function unfurl(rawUrl: string): Promise<Unfurled | null> {
       extra = await unfurlOembed(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(u.toString())}`);
     } else if (kind === "video") {
       extra = await unfurlOembed(`https://vimeo.com/api/oembed.json?url=${encodeURIComponent(u.toString())}`);
+    } else if (isCanva(u)) {
+      extra = (await unfurlCanva(u).catch(() => null)) ?? (await unfurlGeneric(u));
     } else if (kind !== "file") {
       extra = await unfurlGeneric(u);
     }
@@ -184,9 +213,18 @@ export async function unfurl(rawUrl: string): Promise<Unfurled | null> {
     if (name) base.title = name;
   }
 
-  return {
+  const merged = {
     ...base,
     ...Object.fromEntries(Object.entries(extra ?? {}).filter(([, v]) => v !== undefined && v !== null && v !== "")),
     meta: { ...base.meta, ...(extra?.meta ?? {}) },
   } as Unfurled;
+
+  // כותרת גנרית (או שם המארח בלבד, כשהשליפה נכשלה בכלל): שם זמני מתאר, ודגל שמבקש מהמורה לתת שם אמיתי.
+  const hostOnly = merged.title === base.title && kind !== "file" && kind !== "openstuff";
+  if (isGenericTitle(merged.title) || hostOnly) {
+    const fallback = isCanva(u) ? "עיצוב ב-Canva" : isSirkuni(u) ? "פעילות בסרקוני" : null;
+    if (fallback) merged.title = fallback;
+    merged.meta = { ...merged.meta, titleGeneric: true };
+  }
+  return merged;
 }

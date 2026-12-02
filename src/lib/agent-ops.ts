@@ -139,7 +139,7 @@ const opSchema = z.discriminatedUnion("op", [
   }),
   z.object({ op: z.literal("delete_lesson"), lesson: refSchema }),
   z.object({ op: z.literal("open_lesson"), lesson: refSchema, open: z.boolean() }),
-  z.object({ op: z.literal("add_links"), lesson: refSchema, urls, index: z.number().int().min(0).optional(), ...itemFields }),
+  z.object({ op: z.literal("add_links"), lesson: refSchema, urls, titles: z.record(z.string(), z.string().max(200)).optional(), index: z.number().int().min(0).optional(), ...itemFields }),
   z.object({
     op: z.literal("add_image"),
     lesson: refSchema,
@@ -229,7 +229,7 @@ async function run(ws: Workspace, op: AgentOp): Promise<Record<string, unknown>>
     }
     case "add_links": {
       const l = await ws.lesson(op.lesson);
-      const created = await addLinksToLesson(l.id, tid, op.urls, op.index);
+      const created = await addLinksToLesson(l.id, tid, op.urls, op.index, op.titles);
       await applyItemFields(tid, created, op);
       ws.dirty();
       return { lesson_id: l.id, item_ids: created.map((c) => c.id) };

@@ -90,7 +90,7 @@ type Item = {
   contentType: string | null;
   publishedPostId: number | null;
   openstuffPostId: number | null;
-  meta: { classes?: string[]; subjects?: string[]; author?: string };
+  meta: { classes?: string[]; subjects?: string[]; author?: string; titleGeneric?: boolean };
 };
 type LessonItem = {
   id: number;
@@ -332,7 +332,8 @@ function ItemRow({
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: `li-${li.id}` });
   const [note, setNote] = useState(li.note);
   // שינוי שם: לחיצה כפולה על הכותרת או על העיפרון. נשמר ב-Enter או ביציאה מהשדה, ו-Esc מבטל.
-  const [renaming, setRenaming] = useState(false);
+  // כותרת שנשלפה גנרית (Canva, סרקוני...): שדה השם נפתח מיד כדי שהמורה תשלים אותו.
+  const [renaming, setRenaming] = useState(Boolean(li.item.meta?.titleGeneric));
   const [draft, setDraft] = useState(li.item.title);
   const itemType = typeOf(li.item);
   const TypeIcon = TYPE_ICON[itemType] ?? FileGeneric;
@@ -377,12 +378,14 @@ function ItemRow({
               if (e.key === "Escape") {
                 setDraft(li.item.title);
                 setRenaming(false);
+                // דילוג על ההשלמה סוגר את הבקשה, כדי שהשדה לא ייפתח שוב בכל טעינה.
+                if (li.item.meta?.titleGeneric) onRename(li.item.title);
               }
             }}
             onBlur={() => {
               const next = draft.replace(/\s+/g, " ").trim();
               setRenaming(false);
-              if (next && next !== li.item.title) onRename(next);
+              if (next && (next !== li.item.title || li.item.meta?.titleGeneric)) onRename(next);
               else setDraft(li.item.title);
             }}
           />

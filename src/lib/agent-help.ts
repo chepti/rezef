@@ -38,7 +38,7 @@ export function helpDoc(origin: string) {
       update_lesson: { fields: { lesson: "ref", topic_of_lesson: "ref לנושא, לצמצום כשכמה שיעורים באותו שם", title: "", goals: "", recap: "", move_to_topic: "ref", index: "מיקום בנושא" } },
       delete_lesson: { fields: { lesson: "ref" }, note: "הפריטים נשארים אצל המורה ב\"שלי\"; הגשות תלמידים לשיעור נמחקות. לא למחוק בלי בקשה מפורשת" },
       open_lesson: { fields: { lesson: "ref", open: "true/false — פתיחת השיעור לתלמידים" } },
-      add_links: { fields: { lesson: "ref", urls: "מערך כתובות (עד 30)", index: "מיקום (אופציונלי)", ...itemFields }, note: "השדות של הפריט חלים על כל הפריטים שנוצרו בפעולה" },
+      add_links: { fields: { lesson: "ref", urls: "מערך כתובות (עד 30)", titles: "אופציונלי: אובייקט {\"<כתובת>\":\"כותרת\"} לשם וקישור יחד", index: "מיקום (אופציונלי)", ...itemFields }, note: "השדות של הפריט חלים על כל הפריטים שנוצרו בפעולה. כותרות של Canva וסרקוני לא נשלפות (האתרים חוסמים), ולכן כדאי לשלוח titles; אפשר גם update_item עם title אחר כך" },
       add_image: { fields: { lesson: "ref", data_url: "data:image/png|jpeg|webp|gif;base64,... עד 3MB", name: "שם", index: "", ...itemFields } },
       update_item: { fields: { item: "ref", lesson: "ref (לצמצום)", title: "כותרת חדשה", ...itemFields } },
       move_item: { fields: { item: "ref", lesson: "ref מקור (לצמצום)", to_lesson: "ref יעד", index: "מיקום (ברירת מחדל: סוף)" } },

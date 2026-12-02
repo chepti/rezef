@@ -405,12 +405,21 @@ export async function updateLesson(
 
 const MAX_LINKS_PER_PASTE = 30;
 
-async function unfurlMany(urls: string[]) {
+// titles: כותרות שנשלחו יחד עם הקישור (לפי הכתובת שנשלחה). הן גוברות על מה שנשלף, וסוגרות את בקשת "תנו שם".
+async function unfurlMany(urls: string[], titles?: Record<string, string>) {
   const unique = [...new Set(urls.map((u) => u.trim()).filter(Boolean))].slice(0, MAX_LINKS_PER_PASTE);
   const results: Array<NonNullable<Awaited<ReturnType<typeof unfurl>>>> = [];
   // במקביל, בקבוצות קטנות, כדי לא להציף אתרים חיצוניים.
   for (let i = 0; i < unique.length; i += 8) {
-    const batch = await Promise.all(unique.slice(i, i + 8).map((u) => unfurl(u)));
+    const batch = await Promise.all(
+      unique.slice(i, i + 8).map(async (u) => {
+        const r = await unfurl(u);
+        const given = titles?.[u]?.replace(/\s+/g, " ").trim().slice(0, 200);
+        if (!r || !given) return r;
+        const { titleGeneric: _generic, ...meta } = r.meta;
+        return { ...r, title: given, meta };
+      }),
+    );
     for (const r of batch) if (r) results.push(r);
   }
   return results;
@@ -466,9 +475,9 @@ async function attachItems(lessonId: number, itemIds: number[], index?: number) 
   return created;
 }
 
-export async function addLinksToLesson(lessonId: number, teacherId: number, urls: string[], index?: number) {
+export async function addLinksToLesson(lessonId: number, teacherId: number, urls: string[], index?: number, titles?: Record<string, string>) {
   await ownedLesson(lessonId, teacherId);
-  const unfurled = await unfurlMany(urls);
+  const unfurled = await unfurlMany(urls, titles);
   if (unfurled.length === 0) throw new HttpError(400, "לא נמצאו קישורים תקינים");
   const created = await insertItems(teacherId, unfurled);
   return attachItems(
@@ -489,7 +498,7 @@ export async function addExistingItem(lessonId: number, teacherId: number, itemI
 // תיקון סוג התוכן של פריט (למשל כשהניחוש לקישור חיצוני שגוי). חל על הפריט בכל השיעורים.
 export async function updateItem(id: number, teacherId: number, patch: { contentType?: string; title?: string }) {
   const db = await getDb();
-  const [item] = await db.select({ id: items.id, teacherId: items.teacherId }).from(items).where(eq(items.id, id)).limit(1);
+  const [item] = await db.select({ id: items.id, teacherId: items.teacherId, meta: items.meta }).from(items).where(eq(items.id, id)).limit(1);
   if (!item || item.teacherId !== teacherId) throw new HttpError(404, "הפריט לא נמצא");
   if (patch.contentType !== undefined) {
     await db.update(items).set({ contentType: patch.contentType }).where(eq(items.id, id));
@@ -498,7 +507,9 @@ export async function updateItem(id: number, teacherId: number, patch: { content
   if (patch.title !== undefined) {
     const title = patch.title.replace(/\s+/g, " ").trim().slice(0, 200);
     if (!title) throw new HttpError(400, "השם לא יכול להיות ריק");
-    await db.update(items).set({ title }).where(eq(items.id, id));
+    // שם שהמורה נתנה בעצמה סוגר את הבקשה "תנו שם" שנוצרה כשהכותרת שנשלפה הייתה גנרית.
+    const { titleGeneric: _generic, ...meta } = (item.meta ?? {}) as Record<string, unknown>;
+    await db.update(items).set({ title, meta }).where(eq(items.id, id));
   }
 }
 
