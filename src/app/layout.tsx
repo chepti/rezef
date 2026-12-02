@@ -38,7 +38,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <main className="flex-1">{children}</main>
         {/* פס משוב מוצמד לתחתית המסך, דק, כדי לא לתפוס מקום מהתוכן */}
         <footer className="sticky bottom-0 z-40 border-t border-line bg-white/90 backdrop-blur">
-          <div className="mx-auto flex max-w-7xl items-center justify-center px-5 py-1">
+          <div className="mx-auto flex max-w-7xl items-center justify-center gap-2 px-5 py-1">
+            <Link href="/privacy-policy" className="btn btn-ghost !py-1 text-sm">
+              הרצף של חומר פתוח · מדיניות פרטיות
+            </Link>
             <a
               href={`mailto:chepti@gmail.com?subject=${encodeURIComponent("משוב: הרצף של חומר פתוח")}`}
               className="btn btn-ghost !py-1 text-sm"
