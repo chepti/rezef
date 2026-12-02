@@ -1,7 +1,7 @@
 "use client";
 
 import { type PointerEvent as ReactPointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CalendarDays, ChevronDown, ChevronUp, Plus, X } from "lucide-react";
+import { CalendarDays, ChevronDown, ChevronUp, X } from "lucide-react";
 import {
   addDays,
   calendarFor,
@@ -9,6 +9,8 @@ import {
   dateLabel,
   dayDiff,
   hasOfficialCalendar,
+  hebrewDate,
+  hebrewYearLabel,
   monthBands,
   todayIso,
 } from "@/lib/school-calendar";
@@ -16,6 +18,7 @@ import {
 type YTopic = { id: number; name: string; color: string; startDate: string | null; endDate: string | null };
 type YEvent = { id: number; date: string; kind: "exam" | "cancel" | "other"; title: string };
 type Drag = { id: number; mode: "start" | "end" | "move"; start: string; end: string; offset: number };
+type EventForm = { date: string; kind: YEvent["kind"]; title: string; left: number; arrow: number };
 
 const KINDS: Array<{ key: YEvent["kind"]; label: string; color: string }> = [
   { key: "exam", label: "מבחן", color: "var(--coral)" },
@@ -35,25 +38,9 @@ async function call(path: string, method: string, body?: unknown) {
 }
 
 const OPEN_KEY = "rezef-year-open";
-const heYearNumber = new Intl.DateTimeFormat("en-u-ca-hebrew", { year: "numeric", timeZone: "UTC" });
-
-// שנה עברית באותיות (5787 הופך לתשפ"ז). הדפדפנים לא תמיד מחזירים אותיות, ולכן מחשבים בעצמנו.
-function gematriaYear(n: number): string {
-  let rest = n % 1000;
-  const letters: Array<[number, string]> = [[400, "ת"], [300, "ש"], [200, "ר"], [100, "ק"], [90, "צ"], [80, "פ"], [70, "ע"], [60, "ס"], [50, "נ"], [40, "מ"], [30, "ל"], [20, "כ"], [10, "י"], [9, "ט"], [8, "ח"], [7, "ז"], [6, "ו"], [5, "ה"], [4, "ד"], [3, "ג"], [2, "ב"], [1, "א"]];
-  let out = "";
-  for (const [v, l] of letters) {
-    while (rest >= v) {
-      out += l;
-      rest -= v;
-    }
-  }
-  return out.length > 1 ? `${out.slice(0, -1)}"${out.slice(-1)}` : out;
-}
-const heYear = { format: (d: Date) => gematriaYear(parseInt(heYearNumber.format(d), 10)) };
 
 // ציר שנתי: קו דק ושקט שנפתח לתצוגה מלאה בלחיצה. חודשים לסירוגין באפור ולבן, חגים וחופשות,
-// "אנחנו כאן", תקופות הנושאים (גוררים את הקצוות) ואירועים שהמורה נועצת.
+// "אנחנו כאן", תקופות הנושאים (גוררים את הקצוות) ואירועים שהמורה נועצת ישירות על הציר.
 export default function YearTimeline({
   groupId,
   topics,
@@ -73,9 +60,11 @@ export default function YearTimeline({
   const [events, setEvents] = useState<YEvent[]>([]);
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
-  const [form, setForm] = useState<{ date: string; kind: YEvent["kind"]; title: string } | null>(null);
+  const [form, setForm] = useState<EventForm | null>(null);
   const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState("");
   const trackRef = useRef<HTMLDivElement | null>(null);
+  const sectionRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     try {
@@ -90,6 +79,7 @@ export default function YearTimeline({
   }, [groupId]);
 
   const toggle = () => {
+    setForm(null);
     setOpen((o) => {
       try {
         localStorage.setItem(OPEN_KEY, o ? "0" : "1");
@@ -112,6 +102,25 @@ export default function YearTimeline({
     },
     [cal.start, total],
   );
+
+  // המיקום האופקי (בפיקסלים, יחסית לכרטיס) של תאריך על הציר, כדי שהחלונית תיפתח מתחת לנקודה שנבחרה.
+  const xOfDate = useCallback(
+    (iso: string) => {
+      const t = trackRef.current?.getBoundingClientRect();
+      const s = sectionRef.current?.getBoundingClientRect();
+      if (!t || !s) return 0;
+      return t.right - ((dayDiff(cal.start, iso) + 0.5) / total) * t.width - s.left;
+    },
+    [cal.start, total],
+  );
+
+  function openForm(date: string) {
+    setFormError("");
+    const x = xOfDate(date);
+    const width = sectionRef.current?.clientWidth ?? 600;
+    const left = Math.max(8, Math.min(x - 152, width - 304 - 8));
+    setForm({ date, kind: "exam", title: "", left, arrow: Math.max(14, Math.min(x - left - 6, 270)) });
+  }
 
   function begin(e: ReactPointerEvent, d: Drag) {
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -144,31 +153,33 @@ export default function YearTimeline({
   }
 
   async function saveEvent() {
-    if (!form || !form.title.trim()) return;
+    if (!form || !form.title.trim() || saving) return;
     setSaving(true);
+    setFormError("");
     try {
-      const d = (await call(`/api/groups/${groupId}/events`, "POST", form)) as { event: YEvent };
+      const d = (await call(`/api/groups/${groupId}/events`, "POST", { date: form.date, kind: form.kind, title: form.title.trim() })) as { event: YEvent };
       setEvents((prev) => [...prev, d.event].sort((a, b) => a.date.localeCompare(b.date)));
       setForm(null);
     } catch {
+      setFormError("השמירה נכשלה. נסו שוב");
     } finally {
       setSaving(false);
     }
   }
-  async function removeEvent(id: number) {
+  function removeEvent(id: number) {
     setEvents((prev) => prev.filter((x) => x.id !== id));
     call(`/api/events/${id}`, "DELETE").catch(() => {});
   }
 
   const rangeOf = (t: YTopic) => (drag?.id === t.id ? { s: drag.start, e: drag.end } : t.startDate && t.endDate ? { s: t.startDate, e: t.endDate } : null);
 
-  // רקע משותף: חודשים לסירוגין, "אנחנו כאן" וקו האמצע.
+  // רקע משותף: חודשים לסירוגין. הכתם עצמו מספיק, בלי מסגרת.
   const backdrop = (
     <>
       {bands.map((b, i) => (
         <span
           key={b.key}
-          className={`absolute inset-y-0 ${i % 2 === 0 ? "bg-black/[0.045]" : "bg-white/60"}`}
+          className={`absolute inset-y-0 ${i % 2 === 0 ? "bg-black/[0.05]" : "bg-white/70"}`}
           style={{ right: right(b.from), width: span(b.from, b.to) }}
           aria-hidden
         />
@@ -191,30 +202,30 @@ export default function YearTimeline({
         aria-expanded={false}
         aria-label="ציר השנה: לחצו כדי לפתוח"
         title="ציר השנה: חגים, חופשות, נושאים ואירועים. לחצו לפתיחה"
-        className="group relative mb-3 block h-7 w-full overflow-hidden rounded-full border border-line bg-white/50 text-start transition hover:border-blue/40 hover:bg-white"
+        className="group relative mb-3 block h-8 w-full overflow-hidden rounded-full bg-white/40 text-start transition hover:bg-white/80"
       >
         {backdrop}
-        <span className="absolute inset-x-0 top-1/2 h-px bg-ink/15" aria-hidden />
+        <span className="absolute inset-x-5 top-1/2 h-px bg-ink/15" aria-hidden />
         {cal.breaks.map((b) => (
-          <span key={b.from} className="absolute top-1/2 h-[5px] -translate-y-1/2 rounded-full bg-ink/12" style={{ right: right(b.from), width: span(b.from, b.to) }} title={b.name} aria-hidden />
+          <span key={b.from} className="absolute top-1/2 h-[6px] -translate-y-1/2 rounded-full bg-ink/12" style={{ right: right(b.from), width: span(b.from, b.to) }} title={b.name} aria-hidden />
         ))}
         {topics.map((t, i) => {
           const r = rangeOf(t);
           if (!r) return null;
           return (
-            <span key={t.id} className="absolute h-[3px] rounded-full opacity-60" style={{ right: right(r.s), width: span(r.s, r.e), top: 4 + (i % 3) * 3, background: t.color }} aria-hidden />
+            <span key={t.id} className="absolute h-[3px] rounded-full opacity-60" style={{ right: right(r.s), width: span(r.s, r.e), top: 5 + (i % 3) * 3, background: t.color }} aria-hidden />
           );
         })}
         {cal.marks.map((m) => (
           <span
             key={m.date + m.name}
-            className={`absolute top-1/2 h-1.5 w-1.5 -translate-y-1/2 translate-x-1/2 rounded-full ${m.kind === "memorial" ? "border border-ink/30 bg-white" : "bg-ink/35"}`}
+            className={`absolute top-1/2 h-2.5 w-2.5 -translate-y-1/2 translate-x-1/2 rounded-full ${m.kind === "memorial" ? "border border-ink/30 bg-white" : "bg-ink/35"}`}
             style={{ right: right(m.date) }}
             aria-hidden
           />
         ))}
         {events.map((ev) => (
-          <span key={ev.id} className="absolute bottom-1 h-2 w-2 translate-x-1/2 rounded-sm" style={{ right: right(ev.date), background: kindColor(ev.kind) }} aria-hidden />
+          <span key={ev.id} className="absolute top-1/2 h-3 w-3 -translate-y-1/2 translate-x-1/2 rounded-[4px] ring-2 ring-white" style={{ right: right(ev.date), background: kindColor(ev.kind) }} aria-hidden />
         ))}
         {todayMark}
         <ChevronDown size={13} strokeWidth={2} className="absolute start-2 top-1/2 -translate-y-1/2 text-muted opacity-0 transition group-hover:opacity-100" aria-hidden />
@@ -223,24 +234,18 @@ export default function YearTimeline({
   }
 
   return (
-    <section className="relative mb-3 rounded-3xl border border-line bg-white/70 p-3 pb-2 shadow-sm" aria-label="ציר השנה">
+    <section ref={sectionRef} className="relative mb-3 rounded-3xl bg-white/60 p-3 pb-2" aria-label="ציר השנה">
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <CalendarDays size={16} strokeWidth={2} className="text-muted" aria-hidden />
-        <h3 className="text-sm font-bold">שנת הלימודים {heYear.format(new Date(Date.UTC(year, 9, 1)))}</h3>
+        <h3 className="text-sm font-bold">שנת הלימודים {hebrewYearLabel(addDays(cal.start, 60))}</h3>
         {!hasOfficialCalendar(year) && <span className="text-xs text-muted">לוח החופשות של השנה הזו עדיין לא הוזן</span>}
-        <span className="text-xs text-muted">גוררים את קצות הנושא כדי לקבוע מתי הוא מתחיל ונגמר</span>
-        <button
-          className="btn btn-ghost ms-auto !gap-1 !px-3 !py-1 text-xs"
-          onClick={() => setForm({ date: inRange(today) ? today : cal.start, kind: "exam", title: "" })}
-        >
-          <Plus size={14} strokeWidth={2} /> אירוע
-        </button>
-        <button className="btn-icon !p-1" onClick={toggle} aria-label="סגירת ציר השנה" title="סגירה" aria-expanded>
+        <span className="text-xs text-muted">לחצו על הציר כדי לנעוץ אירוע. גוררים את קצות הנושא כדי לקבוע תקופה</span>
+        <button className="btn-icon ms-auto !p-1" onClick={toggle} aria-label="סגירת ציר השנה" title="סגירה" aria-expanded>
           <ChevronUp size={16} strokeWidth={2} />
         </button>
       </div>
 
-      <div ref={trackRef} className="relative overflow-hidden rounded-2xl border border-line/70">
+      <div ref={trackRef} className="relative overflow-hidden rounded-2xl">
         {/* שכבת הרקע: חודשים לסירוגין לאורך כל הגובה */}
         <div className="pointer-events-none absolute inset-0" aria-hidden>
           {backdrop}
@@ -256,11 +261,15 @@ export default function YearTimeline({
           ))}
         </div>
 
-        {/* חגים וחופשות על קו אחד דק */}
-        <div className="relative h-[4.9rem]">
-          <span className="absolute inset-x-0 top-3 h-px bg-ink/15" aria-hidden />
+        {/* הציר עצמו: חגים וחופשות, ואירועים. לחיצה בכל מקום עליו נועצת אירוע בתאריך הזה */}
+        <div
+          className="relative h-[4.9rem] cursor-copy"
+          onClick={(e) => openForm(dayFromX(e.clientX))}
+          title="לחצו על הציר כדי לנעוץ אירוע בתאריך הזה"
+        >
+          <span className="pointer-events-none absolute inset-x-3 top-3 h-px bg-ink/20" aria-hidden />
           {cal.breaks.map((b) => (
-            <span key={b.from} className="absolute top-[0.6rem] h-[7px] rounded-full bg-ink/15" style={{ right: right(b.from), width: span(b.from, b.to) }} title={`${b.name}: ${dateLabel(b.from)} עד ${dateLabel(b.to)}`}>
+            <span key={b.from} className="pointer-events-none absolute top-[0.55rem] h-2 rounded-full bg-ink/15" style={{ right: right(b.from), width: span(b.from, b.to) }}>
               <span className="sr-only">{b.name}</span>
             </span>
           ))}
@@ -268,15 +277,12 @@ export default function YearTimeline({
             // רק לחגים יש שם גלוי (בארבע גבהים לסירוגין כדי שלא יתנגשו); ימי זיכרון מציגים שם בריחוף.
             const labelIndex = cal.marks.filter((x) => x.kind === "holiday").findIndex((x) => x === m);
             return (
-              <span key={m.date + m.name} className="absolute top-0 translate-x-1/2" style={{ right: right(m.date) }}>
-                <span
-                  className={`mx-auto mt-[0.55rem] block h-2 w-2 rounded-full ${m.kind === "memorial" ? "border border-ink/40 bg-white" : "bg-ink/45"}`}
-                  title={`${m.name}: ${dateLabel(m.date)}`}
-                />
+              <span key={m.date + m.name} className="pointer-events-none absolute top-0 translate-x-1/2" style={{ right: right(m.date) }}>
+                <span className={`mx-auto mt-[0.45rem] block h-3 w-3 rounded-full ${m.kind === "memorial" ? "border border-ink/40 bg-white" : "bg-ink/45"}`} />
                 {labelIndex >= 0 && (
                   <span
                     className="absolute start-1/2 -translate-x-1/2 whitespace-nowrap text-[0.6rem] leading-none text-ink/70 rtl:translate-x-1/2"
-                    style={{ top: 26 + (labelIndex % 4) * 11 }}
+                    style={{ top: 28 + (labelIndex % 4) * 11 }}
                   >
                     {m.name}
                   </span>
@@ -284,10 +290,38 @@ export default function YearTimeline({
               </span>
             );
           })}
+          {/* שמות וגבולות לריחוף: שכבה שמקבלת עכבר מעל הנקודות */}
+          {cal.marks.map((m) => (
+            <span
+              key={`tip-${m.date}${m.name}`}
+              className="absolute top-[0.3rem] h-4 w-4 translate-x-1/2 rounded-full"
+              style={{ right: right(m.date) }}
+              title={`${m.name}: ${dateLabel(m.date)}`}
+            />
+          ))}
+          {cal.breaks.map((b) => (
+            <span key={`btip-${b.from}`} className="absolute top-[0.45rem] h-3 rounded-full" style={{ right: right(b.from), width: span(b.from, b.to) }} title={`${b.name}: ${dateLabel(b.from)} עד ${dateLabel(b.to)}`} />
+          ))}
+          {/* אירועים שננעצו */}
+          {events.map((ev) => (
+            <span
+              key={ev.id}
+              className="group/ev absolute top-[0.25rem] z-20 translate-x-1/2"
+              style={{ right: right(ev.date) }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <span className="block h-[1.15rem] w-[1.15rem] cursor-default rounded-[6px] ring-2 ring-white" style={{ background: kindColor(ev.kind) }} />
+              <span className="absolute top-full start-1/2 z-30 mt-1 hidden -translate-x-1/2 whitespace-nowrap rounded-xl bg-ink px-2.5 py-1 text-[0.68rem] leading-snug text-white group-hover/ev:block rtl:translate-x-1/2">
+                <b>{ev.title}</b>
+                <br />
+                {dateLabel(ev.date)}
+              </span>
+            </span>
+          ))}
         </div>
 
         {/* נושאים: שורה לכל נושא; גוררים קצה, או את כל הפס */}
-        <div className="relative border-t border-line/60 py-1">
+        <div className="relative py-1">
           {topics.map((t) => {
             const r = rangeOf(t);
             return (
@@ -348,45 +382,32 @@ export default function YearTimeline({
             );
           })}
         </div>
-
-        {/* אירועים */}
-        <div className="relative h-9 border-t border-line/60" onClick={(e) => setForm({ date: dayFromX(e.clientX), kind: "exam", title: "" })} style={{ cursor: "copy" }} title="לחצו על התאריך כדי להוסיף אירוע">
-          {events.length === 0 && <span className="pointer-events-none absolute start-2 top-1/2 -translate-y-1/2 text-[0.68rem] text-muted">לחצו כאן כדי לנעוץ אירוע: מבחן, שיעור שמתבטל ועוד</span>}
-          {events.map((ev) => (
-            <span
-              key={ev.id}
-              className="group/ev absolute top-1/2 -translate-y-1/2 translate-x-1/2"
-              style={{ right: right(ev.date) }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <span className="block h-3 w-3 rounded-sm ring-2 ring-white" style={{ background: kindColor(ev.kind) }} title={`${ev.title}: ${dateLabel(ev.date)}`} />
-              <span className="absolute -top-0.5 start-1/2 hidden -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-full bg-ink px-2 py-0.5 text-[0.65rem] text-white group-hover/ev:block rtl:translate-x-1/2">
-                {ev.title}
-              </span>
-            </span>
-          ))}
-        </div>
         {todayMark}
       </div>
 
       <p className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-[0.68rem] text-muted">
         <span>היום: {dateLabel(today)}</span>
         <span className="flex items-center gap-1">
-          <span className="h-1.5 w-1.5 rounded-full bg-ink/45" /> חג
+          <span className="h-2 w-2 rounded-full bg-ink/45" /> חג
         </span>
         <span className="flex items-center gap-1">
-          <span className="h-1.5 w-1.5 rounded-full border border-ink/40 bg-white" /> יום זיכרון
+          <span className="h-2 w-2 rounded-full border border-ink/40 bg-white" /> יום זיכרון
         </span>
         <span className="flex items-center gap-1">
-          <span className="h-1.5 w-4 rounded-full bg-ink/15" /> חופשה
+          <span className="h-2 w-4 rounded-full bg-ink/15" /> חופשה
         </span>
+        {KINDS.map((k) => (
+          <span key={k.key} className="flex items-center gap-1">
+            <span className="h-2 w-2 rounded-[3px]" style={{ background: k.color }} /> {k.label}
+          </span>
+        ))}
       </p>
 
       {events.length > 0 && (
         <ul className="mt-1.5 flex flex-wrap gap-1.5 px-1">
           {events.map((ev) => (
             <li key={ev.id} className="flex items-center gap-1.5 rounded-full border border-line bg-white py-0.5 pe-1 ps-2.5 text-xs">
-              <span className="h-2 w-2 rounded-sm" style={{ background: kindColor(ev.kind) }} />
+              <span className="h-2 w-2 rounded-[3px]" style={{ background: kindColor(ev.kind) }} />
               <span className="font-medium">{ev.title}</span>
               <span className="text-muted">{dateLabel(ev.date)}</span>
               <button className="btn-icon !p-0.5" onClick={() => removeEvent(ev.id)} aria-label={`מחיקת האירוע ${ev.title}`} title="מחיקה">
@@ -397,45 +418,69 @@ export default function YearTimeline({
         </ul>
       )}
 
+      {/* חלונית האירוע: נפתחת מתחת לנקודה שנבחרה על הציר */}
       {form && (
-        <div className="mt-2 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-white p-2.5" role="group" aria-label="אירוע חדש">
-          <input
-            type="date"
-            className="field !w-auto !py-1 text-sm"
-            value={form.date}
-            min={cal.start}
-            max={cal.end}
-            onChange={(e) => e.target.value && setForm({ ...form, date: e.target.value })}
-            aria-label="תאריך האירוע"
+        <div
+          className="absolute z-40 w-[19rem] max-w-[calc(100%-1rem)] rounded-2xl border border-line bg-white p-3 shadow-xl"
+          style={{ top: "6.6rem", left: form.left }}
+          role="dialog"
+          aria-label="אירוע חדש"
+        >
+          <span
+            className="absolute -top-1.5 h-3 w-3 rotate-45 border-s border-t border-line bg-white"
+            style={{ left: form.arrow }}
+            aria-hidden
           />
-          <span className="text-xs text-muted">{dateLabel(form.date)}</span>
-          {KINDS.map((k) => (
-            <button
-              key={k.key}
-              type="button"
-              onClick={() => setForm({ ...form, kind: k.key })}
-              aria-pressed={form.kind === k.key}
-              className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition ${form.kind === k.key ? "border-ink/40 bg-page font-bold" : "border-line text-muted"}`}
-            >
-              <span className="h-2 w-2 rounded-sm" style={{ background: k.color }} />
-              {k.label}
-            </button>
-          ))}
+          <div className="mb-2 flex items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-extrabold leading-tight">{hebrewDate(form.date)}</p>
+              <p className="text-xs text-muted">{dateLabel(form.date).split(" · ")[1]}</p>
+            </div>
+            <input
+              type="date"
+              className="field !w-[8.5rem] !py-1 text-xs"
+              value={form.date}
+              min={cal.start}
+              max={cal.end}
+              onChange={(e) => e.target.value && setForm({ ...form, date: e.target.value })}
+              aria-label="תאריך האירוע"
+            />
+          </div>
+          <div className="mb-2 flex flex-wrap gap-1">
+            {KINDS.map((k) => (
+              <button
+                key={k.key}
+                type="button"
+                onClick={() => setForm({ ...form, kind: k.key })}
+                aria-pressed={form.kind === k.key}
+                className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition ${form.kind === k.key ? "border-ink/40 bg-page font-bold" : "border-line text-muted"}`}
+              >
+                <span className="h-2 w-2 rounded-[3px]" style={{ background: k.color }} />
+                {k.label}
+              </button>
+            ))}
+          </div>
           <input
-            className="field !w-48 !py-1 text-sm"
+            className="field mb-2 !py-1.5 text-sm"
             placeholder="כותרת (למשל: מבחן בקשרים כימיים)"
             value={form.title}
             maxLength={80}
             autoFocus
             onChange={(e) => setForm({ ...form, title: e.target.value })}
-            onKeyDown={(e) => e.key === "Enter" && saveEvent()}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") saveEvent();
+              if (e.key === "Escape") setForm(null);
+            }}
           />
-          <button className="btn btn-primary !py-1 text-sm" disabled={saving || !form.title.trim()} onClick={saveEvent}>
-            שמירה
-          </button>
-          <button className="btn btn-ghost !py-1 text-sm" onClick={() => setForm(null)}>
-            ביטול
-          </button>
+          {formError && <p className="mb-1.5 text-xs text-coral">{formError}</p>}
+          <div className="flex gap-2">
+            <button className="btn btn-primary !py-1 text-sm" disabled={saving || !form.title.trim()} onClick={saveEvent}>
+              {saving ? "שומרים…" : "שמירה"}
+            </button>
+            <button className="btn btn-ghost !py-1 text-sm" onClick={() => setForm(null)}>
+              ביטול
+            </button>
+          </div>
         </div>
       )}
     </section>

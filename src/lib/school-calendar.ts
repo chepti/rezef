@@ -67,12 +67,40 @@ export const todayIso = () => {
 };
 
 const heMonth = new Intl.DateTimeFormat("he-u-ca-hebrew", { month: "long", timeZone: "UTC" });
-const heFull = new Intl.DateTimeFormat("he-u-ca-hebrew", { day: "numeric", month: "long", timeZone: "UTC" });
 const grFull = new Intl.DateTimeFormat("he-IL", { day: "numeric", month: "long", timeZone: "UTC" });
 const grMonth = new Intl.DateTimeFormat("he-IL", { month: "long", timeZone: "UTC" });
 
-// "2 בדצמבר · 12 כסלו": לועזי ועברי באותה שורה.
-export const dateLabel = (iso: string) => `${grFull.format(parseIso(iso))} · ${heFull.format(parseIso(iso))}`;
+const heDayNumber = new Intl.DateTimeFormat("en-u-ca-hebrew", { day: "numeric", timeZone: "UTC" });
+const heYearNumber = new Intl.DateTimeFormat("en-u-ca-hebrew", { year: "numeric", timeZone: "UTC" });
+
+// מספר באותיות עבריות: 8 הופך ל-ח׳, 15 ל-ט״ו, 787 ל-תשפ״ז. מתחת לאלף.
+export function gematria(n: number): string {
+  let rest = n % 1000;
+  const letters: Array<[number, string]> = [[400, "ת"], [300, "ש"], [200, "ר"], [100, "ק"], [90, "צ"], [80, "פ"], [70, "ע"], [60, "ס"], [50, "נ"], [40, "מ"], [30, "ל"], [20, "כ"], [10, "י"], [9, "ט"], [8, "ח"], [7, "ז"], [6, "ו"], [5, "ה"], [4, "ד"], [3, "ג"], [2, "ב"], [1, "א"]];
+  let out = "";
+  for (const [v, l] of letters) {
+    // 15 ו-16 נכתבים ט״ו וט״ז כדי לא לכתוב שם קודש.
+    if (v === 10 && (rest === 15 || rest === 16)) continue;
+    if (v === 9 && (rest === 15 || rest === 16)) {
+      out += rest === 15 ? "טו" : "טז";
+      rest = 0;
+      continue;
+    }
+    while (rest >= v) {
+      out += l;
+      rest -= v;
+    }
+  }
+  return out.length > 1 ? `${out.slice(0, -1)}״${out.slice(-1)}` : `${out}׳`;
+}
+
+export const hebrewYearLabel = (iso: string) => gematria(parseInt(heYearNumber.format(parseIso(iso)), 10));
+
+// "ח׳ בתשרי": היום בחודש באותיות, כמו שכותבים בעברית.
+export const hebrewDate = (iso: string) => `${gematria(parseInt(heDayNumber.format(parseIso(iso)), 10))} ב${heMonth.format(parseIso(iso))}`;
+
+// "ח׳ בתשרי · 8 בספטמבר": עברי ולועזי באותה שורה.
+export const dateLabel = (iso: string) => `${hebrewDate(iso)} · ${grFull.format(parseIso(iso))}`;
 
 export type MonthBand = { key: string; from: string; to: string; label: string; hebrew: string };
 
