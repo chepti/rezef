@@ -18,8 +18,9 @@ import {
 } from "@dnd-kit/core";
 import { horizontalListSortingStrategy, SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import TopicBar, { type Topic } from "./board-topics";
-import Rope from "./board-rope";
+import TopicBar, { type Topic, topicTint } from "./board-topics";
+import { ScrollArrows, LessonTimeline } from "./board-scroller";
+import FlowGuide from "./board-flow";
 import PublishDialog, { type Terms } from "./board-publish";
 import PublishLessonDialog from "./board-publish-lesson";
 import PreviewDialog from "./board-preview";
@@ -790,7 +791,13 @@ function LessonColumn({
         setSortRef(node);
         setDropRef(node);
       }}
-      style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.5 : 1 }}
+      id={`lesson-col-${lesson.id}`}
+      style={{
+        transform: CSS.Transform.toString(transform),
+        transition,
+        opacity: isDragging ? 0.5 : 1,
+        borderColor: active && !dropTarget ? color : undefined,
+      }}
       onPointerEnter={onEnter}
       onPointerLeave={onLeave}
       onDragOver={(e) => e.preventDefault()}
@@ -816,12 +823,12 @@ function LessonColumn({
           onAddUrls(urls);
         }
       }}
-      className={`w-[20rem] shrink-0 rounded-3xl border p-3.5 flex flex-col gap-2.5 transition-all ${
+      className={`w-[20rem] shrink-0 rounded-3xl border-2 p-3.5 flex flex-col gap-2.5 transition-all ${
         dropTarget
           ? "border-blue bg-blue-soft shadow-lg ring-4 ring-blue/20"
           : active
-            ? "border-blue bg-white shadow-md"
-            : "border-line bg-white/60"
+            ? "bg-white shadow-lg"
+            : "border-transparent bg-white shadow-sm"
       }`}
     >
       <div className="flex items-center gap-2">
@@ -1265,11 +1272,12 @@ function Warehouse({
   let rank = 0;
 
   return (
-    <section className="mx-auto mt-8 flex max-w-[110rem] items-start gap-6">
+    <section id="warehouse" className="mx-auto mt-8 flex max-w-[110rem] items-start gap-6 rounded-3xl border border-line bg-white/70 p-5 shadow-sm">
       <div className="sticky top-4 flex w-60 shrink-0 flex-col gap-2">
         <h2 className="text-lg font-extrabold" data-tip="גוררים פריט מכאן אל שיעור. הפופולריים ביותר מוצגים ראשונים">
           מהמאגר
         </h2>
+        <p className="text-sm leading-snug text-muted">גוררים פריט אל שיעור למעלה. הפופולריים ראשונים.</p>
         <div className="flex gap-1 rounded-full bg-white border border-line p-1">
           {(
             [
@@ -1563,7 +1571,7 @@ export default function Board({ groupId }: { groupId: number }) {
   const [actCounts, setActCounts] = useState<ActCounts>({});
   const [activityFor, setActivityFor] = useState<LessonItem | null>(null);
   const [htmlFor, setHtmlFor] = useState<HtmlTarget | null>(null);
-  const [crossOpen, setCrossOpen] = useState(true);
+  const [crossOpen, setCrossOpen] = useState(false);
   const [warehouseKey, setWarehouseKey] = useState(0);
   const [dragCard, setDragCard] = useState<{ title: string; imageUrl: string | null; kind: string } | null>(null);
   const [dragKind, setDragKind] = useState<DragKind>(null);
@@ -2229,6 +2237,31 @@ export default function Board({ groupId }: { groupId: number }) {
         />
       )}
 
+      <FlowGuide
+        steps={[
+          { key: "lessons", label: "שיעורים", done: data.lessons.length > 0 },
+          { key: "items", label: "פריטים", done: data.lessons.some((l) => l.items.length > 0) },
+          { key: "students", label: "תלמידים", done: data.lessons.some((l) => l.openedAt) },
+        ]}
+        hint={
+          data.lessons.length === 0
+            ? "בונים את הרצף: מוסיפים שיעור ראשון לנושא."
+            : !data.lessons.some((l) => l.items.length > 0)
+              ? "תולים פריטים בשיעור: גוררים מהמאגר שלמטה, או מדביקים קישור או תמונה בתוך השיעור."
+              : `פותחים שיעור לתלמידים (בתפריט ‘…’ של השיעור). התלמידים מצטרפים עם הקוד ${group.joinCode}.`
+        }
+        action={
+          data.lessons.length === 0
+            ? { label: "הוספת שיעור", onClick: addLesson }
+            : !data.lessons.some((l) => l.items.length > 0)
+              ? { label: "למאגר", onClick: () => document.getElementById("warehouse")?.scrollIntoView({ behavior: "smooth", block: "start" }) }
+              : (() => {
+                  const first = data.lessons.find((l) => l.items.length > 0);
+                  return first ? { label: "פתיחה לתלמידים", onClick: () => toggleLessonOpen(first) } : undefined;
+                })()
+        }
+      />
+
       <DndContext
         sensors={sensors}
         collisionDetection={collision}
@@ -2248,49 +2281,83 @@ export default function Board({ groupId }: { groupId: number }) {
               onAdd={addTopic}
             />
 
-            <Rope scrollRef={scrollRef} watchKey={`${currentTopicId}-${visibleLessons.length}`} />
-
-            <div ref={scrollRef} className="overflow-x-auto no-scrollbar pb-3">
-              <SortableContext items={visibleLessons.map((l) => `ls-${l.id}`)} strategy={horizontalListSortingStrategy}>
-                <div className="flex gap-4 items-start w-max min-w-full pt-2">
-                  {visibleLessons.map((l, i) => (
-                    <LessonColumn
-                      key={l.id}
-                      lesson={l}
-                      index={i}
-                      color={topicColor}
-                      active={activeLesson === l.id}
-                      dropTarget={overLesson === l.id && dragKind === "item"}
-                      dragging={dragKind === "item"}
-                      busy={busy}
-                      onEnter={() => hoverLesson(l.id)}
-                      onLeave={() => enterTimer.current && clearTimeout(enterTimer.current)}
-                      onAddUrls={(urls) => addUrls(l.id, urls)}
-                      onRename={(title) => api(`/api/lessons/${l.id}`, "PATCH", { title }).then(load)}
-                      onTitleDraft={(t) => setTitleDrafts((p) => ({ ...p, [l.id]: t }))}
-                      onItemChange={itemChange}
-                      onItemDelete={itemDelete}
-                      onPublish={setPublishFor}
-                      onItemType={itemType}
-                      onItemRename={itemRename}
-                      onPublishLesson={() => setPublishLessonFor(l)}
-                      onPresent={() => setPresenting(l.id)}
-                      onToggleOpen={() => toggleLessonOpen(l)}
-                      subCounts={subCounts}
-                      onSubs={setSubsFor}
-                      onPreview={setPreviewFor}
-                      onAddImages={(files) => addImages(l.id, files)}
-                      actCounts={actCounts}
-                      onActivity={setActivityFor}
-                      onHtml={setHtmlFor}
-                    />
-                  ))}
-                  <button className="btn btn-ghost shrink-0 self-start mt-1" onClick={addLesson}>
-                    <Plus size={18} strokeWidth={2} /> שיעור
-                  </button>
+            {/* האזור של הנושא: אותו גוון כמו הלשונית הפעילה, כך שברור אילו שיעורים שייכים לאיזה נושא */}
+            <section
+              className="relative rounded-3xl border p-4 pt-3"
+              style={{
+                background: topicTint(topicColor, 12),
+                borderColor: topicTint(topicColor, 38),
+                borderStartStartRadius: data.topics[0]?.id === currentTopicId ? 0 : undefined,
+              }}
+              aria-label={`שיעורים בנושא ${topicName || "הנוכחי"}`}
+            >
+              <div className="mb-1 flex flex-wrap items-center gap-3">
+                <div className="min-w-0 flex-1">
+                  <LessonTimeline
+                    lessons={visibleLessons.map((l) => ({ id: l.id, title: l.title, hasItems: l.items.length > 0, open: Boolean(l.openedAt) }))}
+                    activeId={activeLesson}
+                    color={topicColor}
+                    onPick={(id) => {
+                      setActiveLesson(id);
+                      document.getElementById(`lesson-col-${id}`)?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+                    }}
+                  />
                 </div>
-              </SortableContext>
-            </div>
+                <button className="btn btn-primary shrink-0" onClick={addLesson} data-tip="שיעור חדש בסוף הנושא">
+                  <Plus size={16} strokeWidth={2} /> שיעור חדש
+                </button>
+              </div>
+
+              <div className="relative">
+                <ScrollArrows scrollRef={scrollRef} watchKey={`${currentTopicId}-${visibleLessons.length}`} color={topicColor} />
+                <div ref={scrollRef} className="overflow-x-auto no-scrollbar py-2">
+                  <SortableContext items={visibleLessons.map((l) => `ls-${l.id}`)} strategy={horizontalListSortingStrategy}>
+                    <div className="flex gap-4 items-start w-max min-w-full">
+                      {visibleLessons.map((l, i) => (
+                        <LessonColumn
+                          key={l.id}
+                          lesson={l}
+                          index={i}
+                          color={topicColor}
+                          active={activeLesson === l.id}
+                          dropTarget={overLesson === l.id && dragKind === "item"}
+                          dragging={dragKind === "item"}
+                          busy={busy}
+                          onEnter={() => hoverLesson(l.id)}
+                          onLeave={() => enterTimer.current && clearTimeout(enterTimer.current)}
+                          onAddUrls={(urls) => addUrls(l.id, urls)}
+                          onRename={(title) => api(`/api/lessons/${l.id}`, "PATCH", { title }).then(load)}
+                          onTitleDraft={(t) => setTitleDrafts((p) => ({ ...p, [l.id]: t }))}
+                          onItemChange={itemChange}
+                          onItemDelete={itemDelete}
+                          onPublish={setPublishFor}
+                          onItemType={itemType}
+                          onItemRename={itemRename}
+                          onPublishLesson={() => setPublishLessonFor(l)}
+                          onPresent={() => setPresenting(l.id)}
+                          onToggleOpen={() => toggleLessonOpen(l)}
+                          subCounts={subCounts}
+                          onSubs={setSubsFor}
+                          onPreview={setPreviewFor}
+                          onAddImages={(files) => addImages(l.id, files)}
+                          actCounts={actCounts}
+                          onActivity={setActivityFor}
+                          onHtml={setHtmlFor}
+                        />
+                      ))}
+                      <button
+                        className="flex h-28 w-52 shrink-0 flex-col items-center justify-center gap-1.5 rounded-3xl border-2 border-dashed text-sm font-medium transition hover:bg-white/60"
+                        style={{ borderColor: topicTint(topicColor, 55), color: topicColor }}
+                        onClick={addLesson}
+                      >
+                        <Plus size={22} strokeWidth={2} />
+                        {visibleLessons.length === 0 ? "מוסיפים את השיעור הראשון" : "שיעור חדש"}
+                      </button>
+                    </div>
+                  </SortableContext>
+                </div>
+              </div>
+            </section>
           </div>
 
           <CrossSection

@@ -6,9 +6,10 @@ import { Plus } from "lucide-react";
 
 export type Topic = { id: number; name: string; color: string };
 
-const MAX_STRIPES = 24;
+// גוון בהיר של צבע הנושא: משמש לשונית ולרקע של האזור שמכיל את השיעורים שלו.
+export const topicTint = (color: string, percent: number) => `color-mix(in srgb, ${color} ${percent}%, white)`;
 
-function Segment({
+function Tab({
   topic,
   lessonCount,
   active,
@@ -21,50 +22,51 @@ function Segment({
   onSelect: () => void;
   onRename: (name: string) => void;
 }) {
-  // הנושא הוא גם יעד לשחרור: גוררים שיעור על נושא כדי להעביר אותו אליו.
+  // הנושא הוא גם יעד לשחרור: גוררים שיעור על לשונית כדי להעביר אותו לנושא.
   const { setNodeRef, isOver } = useDroppable({ id: `topic-${topic.id}` });
   const [name, setName] = useState(topic.name);
-  const stripes = Math.max(1, Math.min(lessonCount, MAX_STRIPES));
 
   return (
-    <div style={{ flexGrow: Math.max(1, lessonCount), flexBasis: 0 }} className="min-w-[8rem]">
-      <div
-        ref={setNodeRef}
-        role="button"
-        tabIndex={0}
-        onClick={onSelect}
-        onKeyDown={(e) => e.key === "Enter" && onSelect()}
-        style={
-          active
-            ? { background: topic.color, color: "#fff", boxShadow: `0 6px 16px ${topic.color}55` }
-            : { background: `${topic.color}1f`, color: "var(--ink)" }
-        }
-        className={`rounded-2xl px-3.5 py-2 cursor-pointer transition-all ${isOver ? "ring-4 ring-offset-1" : ""}`}
+    <div
+      ref={setNodeRef}
+      role="tab"
+      aria-selected={active}
+      tabIndex={0}
+      onClick={onSelect}
+      onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && onSelect()}
+      // הלשונית הפעילה יושבת על קו המסגרת של האזור שמתחתיה, באותו גוון, כך שהם נראים כמקשה אחת.
+      style={
+        active
+          ? { background: topicTint(topic.color, 12), borderColor: topicTint(topic.color, 38), top: 1 }
+          : { background: topicTint(topic.color, 5), borderColor: "var(--line)" }
+      }
+      className={`relative flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-t-2xl border border-b-0 px-4 py-2.5 transition ${
+        active ? "z-10" : "hover:brightness-95"
+      } ${isOver ? "ring-4 ring-offset-1" : ""}`}
+    >
+      {active && <span className="absolute inset-x-4 top-0 h-[3px] rounded-b-full" style={{ background: topic.color }} aria-hidden />}
+      <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: topic.color }} aria-hidden />
+      {active ? (
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onBlur={() => name.trim() && name !== topic.name && onRename(name)}
+          onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+          size={Math.max(6, Math.min(24, name.length + 1))}
+          className="min-w-0 bg-transparent font-extrabold outline-none"
+          aria-label="שם הנושא (אפשר לערוך)"
+          data-tip="לחצו כדי לשנות את שם הנושא"
+        />
+      ) : (
+        <span className="font-bold text-ink/80">{topic.name}</span>
+      )}
+      <span
+        className="rounded-full px-2 py-0.5 text-xs font-medium tabular-nums"
+        style={{ background: active ? "rgba(255,255,255,0.75)" : topicTint(topic.color, 14), color: "var(--ink)" }}
+        data-tip={`${lessonCount} שיעורים בנושא`}
       >
-        <div className="flex items-center gap-1.5">
-          {active ? (
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              onBlur={() => name.trim() && name !== topic.name && onRename(name)}
-              onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-              className="min-w-0 flex-1 bg-transparent font-bold outline-none placeholder:text-white/70"
-              aria-label="שם הנושא"
-            />
-          ) : (
-            <span className="min-w-0 flex-1 truncate font-bold">{topic.name}</span>
-          )}
-        </div>
-        <div className="mt-1.5 flex gap-1 h-1.5" aria-hidden>
-          {Array.from({ length: stripes }).map((_, i) => (
-            <span
-              key={i}
-              className="flex-1 rounded-full"
-              style={{ background: active ? "rgba(255,255,255,0.6)" : topic.color, opacity: lessonCount === 0 ? 0.25 : 1 }}
-            />
-          ))}
-        </div>
-      </div>
+        {lessonCount}
+      </span>
     </div>
   );
 }
@@ -85,21 +87,12 @@ export default function TopicBar({
   onAdd: () => void;
 }) {
   return (
-    <div className="flex items-start gap-2" role="tablist" aria-label="נושאים">
-      <div className="flex flex-1 gap-2 min-w-0 overflow-x-auto no-scrollbar py-1.5 px-1">
-        {topics.map((t) => (
-          <Segment
-            key={t.id}
-            topic={t}
-            lessonCount={lessonCounts[t.id] ?? 0}
-            active={t.id === currentId}
-            onSelect={() => onSelect(t.id)}
-            onRename={(name) => onRename(t.id, name)}
-          />
-        ))}
-      </div>
-      <button className="btn btn-ghost !px-3 mt-1.5 shrink-0" data-tip="נושא חדש" aria-label="נושא חדש" onClick={onAdd}>
-        <Plus size={18} strokeWidth={2} /> נושא
+    <div className="flex items-end gap-1 overflow-x-auto no-scrollbar px-3 pb-px pt-1" role="tablist" aria-label="נושאים">
+      {topics.map((t) => (
+        <Tab key={t.id} topic={t} lessonCount={lessonCounts[t.id] ?? 0} active={t.id === currentId} onSelect={() => onSelect(t.id)} onRename={(name) => onRename(t.id, name)} />
+      ))}
+      <button className="btn btn-ghost mb-1 ms-1 shrink-0 !px-3 !py-1.5" data-tip="נושא חדש: קבוצת שיעורים עם צבע משלה" aria-label="נושא חדש" onClick={onAdd}>
+        <Plus size={16} strokeWidth={2} /> נושא
       </button>
     </div>
   );
