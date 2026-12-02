@@ -31,13 +31,8 @@ export async function requireTeacher(): Promise<Teacher> {
   // cookies() קודם לכל גישה ל-DB: כך בזמן build הבקשה נעצרת מיד כדינמית ולא מתחילה אתחול DB.
   const jar = await cookies();
   const key = keyFromHeaders(await headers());
-  if (key) {
-    const { teacherForKey } = await import("./agent-keys");
-    const fromKey = await teacherForKey(key);
-    if (!fromKey) throw new HttpError(401, "מפתח הסוכן לא תקין או שבוטל");
-    agentAuthed.add(fromKey);
-    return fromKey;
-  }
+  // מפתח סוכן פותח רק את /api/agent (תכנים וצירים). כל שאר ה-API, כולל תוצאות ותלמידים, סגור לו.
+  if (key) throw new HttpError(403, "מפתח סוכן עובד רק מול /api/agent");
   const db = await getDb();
 
   const token = jar.get(SESSION_COOKIE)?.value;
