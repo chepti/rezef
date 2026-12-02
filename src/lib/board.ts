@@ -261,6 +261,13 @@ export async function ownedLesson(lessonId: number, teacherId: number) {
   return row;
 }
 
+// מחיקת שיעור: הפריטים שבו יוצאים ממנו אבל נשארים אצל המורה (ב"שלי"), וההגשות של התלמידים לשיעור נמחקות איתו.
+export async function deleteLesson(lessonId: number, teacherId: number) {
+  await ownedLesson(lessonId, teacherId);
+  const db = await getDb();
+  await db.delete(lessons).where(eq(lessons.id, lessonId));
+}
+
 async function ownedLessonItem(id: number, teacherId: number) {
   const db = await getDb();
   const [row] = await db

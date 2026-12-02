@@ -70,6 +70,7 @@ import {
   Share2,
   Smartphone,
   Sparkles,
+  Trash2,
   UserRoundCheck,
   Video,
   X,
@@ -748,10 +749,12 @@ function LessonColumn({
   onPublishLesson,
   onPresent,
   onToggleOpen,
+  onDelete,
   actCounts,
   onActivity,
   onHtml,
 }: {
+  onDelete: () => void;
   actCounts: ActCounts;
   onActivity: (li: LessonItem) => void;
   onHtml: (target: HtmlTarget) => void;
@@ -911,6 +914,17 @@ function LessonColumn({
                   />
                 </>
               )}
+              <MenuDivider />
+              <MenuItem
+                icon={<Trash2 size={15} strokeWidth={2} />}
+                label="מחיקת השיעור"
+                hint={lesson.items.length > 0 ? "הפריטים יישארו אצלך ב\"שלי\"" : "שיעור ריק"}
+                danger
+                onSelect={() => {
+                  close();
+                  onDelete();
+                }}
+              />
             </>
           )}
         </Menu>
@@ -2121,6 +2135,17 @@ export default function Board({ groupId }: { groupId: number }) {
   }
 
   // פתיחה או הסתרה של שיעור אצל התלמידים.
+  async function deleteLessonFlow(l: Lesson) {
+    const what = l.items.length > 0 ? `השיעור "${l.title}" ו-${l.items.length} הפריטים שבו יוסרו מהרצף (הפריטים יישארו אצלך ב"שלי"), וגם הגשות תלמידים לשיעור יימחקו.` : `השיעור הריק "${l.title}" יימחק.`;
+    if (!window.confirm(`${what}\nאי אפשר לבטל. למחוק?`)) return;
+    try {
+      await api(`/api/lessons/${l.id}`, "DELETE");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "המחיקה נכשלה");
+    }
+    await load();
+  }
+
   async function toggleLessonOpen(l: Lesson) {
     try {
       await api(`/api/lessons/${l.id}/open`, "POST", { open: !l.openedAt });
@@ -2423,6 +2448,7 @@ export default function Board({ groupId }: { groupId: number }) {
                           onPublishLesson={() => setPublishLessonFor(l)}
                           onPresent={() => setPresenting(l.id)}
                           onToggleOpen={() => toggleLessonOpen(l)}
+                          onDelete={() => deleteLessonFlow(l)}
                           subCounts={subCounts}
                           onSubs={setSubsFor}
                           onPreview={setPreviewFor}
