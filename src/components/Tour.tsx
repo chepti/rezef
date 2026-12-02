@@ -26,6 +26,11 @@ export function tourSeen(id: string): boolean {
   }
 }
 
+// הכרטיס של הסיור נושא aria-label עם כותרת השלב, שעלולה להתאים לסלקטור: מדלגים עליו.
+function findTarget(sel: string): Element | null {
+  return Array.from(document.querySelectorAll(sel)).find((e) => !e.closest("[data-tour-overlay]")) ?? null;
+}
+
 type Rect = { top: number; left: number; width: number; height: number };
 
 // סיור מודרך: מדגיש אלמנט אחרי אלמנט, עם הסבר קצר וכפתורי הבא/הקודם/דלג.
@@ -62,7 +67,7 @@ export default function Tour({ id, steps, auto = true, delay = 900 }: { id: stri
 
   const measure = useCallback(() => {
     if (!step?.target) return setRect(null);
-    const el = document.querySelector(step.target);
+    const el = findTarget(step.target);
     if (!el) return setRect(null);
     const r = el.getBoundingClientRect();
     setRect({ top: r.top, left: r.left, width: r.width, height: r.height });
@@ -70,7 +75,7 @@ export default function Tour({ id, steps, auto = true, delay = 900 }: { id: stri
 
   useLayoutEffect(() => {
     if (!step) return;
-    const el = step.target ? document.querySelector(step.target) : null;
+    const el = step.target ? findTarget(step.target) : null;
     el?.scrollIntoView({ block: "center", inline: "center", behavior: "instant" as ScrollBehavior });
     // eslint-disable-next-line react-hooks/set-state-in-effect
     measure();
@@ -111,7 +116,7 @@ export default function Tour({ id, steps, auto = true, delay = 900 }: { id: stri
   }
 
   return (
-    <div className="fixed inset-0 z-[200]" role="dialog" aria-modal="true" aria-label={step.title}>
+    <div data-tour-overlay className="fixed inset-0 z-[200]" role="dialog" aria-modal="true" aria-label={step.title}>
       {/* שכבת ההכהיה: חיתוך סביב האלמנט המודגש */}
       {rect ? (
         <div
