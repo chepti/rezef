@@ -69,9 +69,9 @@ export default function YearTimeline({
   useEffect(() => {
     try {
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setOpen(localStorage.getItem(OPEN_KEY) === "1");
+      setOpen(localStorage.getItem(`${OPEN_KEY}-${groupId}`) === "1");
     } catch {}
-  }, []);
+  }, [groupId]);
   useEffect(() => {
     call(`/api/groups/${groupId}/events`, "GET")
       .then((d: { events: YEvent[] }) => setEvents(d.events))
@@ -82,7 +82,7 @@ export default function YearTimeline({
     setForm(null);
     setOpen((o) => {
       try {
-        localStorage.setItem(OPEN_KEY, o ? "0" : "1");
+        localStorage.setItem(`${OPEN_KEY}-${groupId}`, o ? "0" : "1");
       } catch {}
       return !o;
     });
