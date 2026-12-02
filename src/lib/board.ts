@@ -655,12 +655,20 @@ export async function updateLessonItem(
     phase?: string | null;
     level?: string | null;
     isAssignment?: boolean;
+    featured?: boolean;
     duration?: string | null;
     shareNote?: boolean;
   },
 ) {
   const db = await getDb();
-  await ownedLessonItem(id, teacherId);
+  const owned = await ownedLessonItem(id, teacherId);
+  // פריט מובלט אחד בשיעור: הדלקה כאן מכבה את הקודם.
+  if (patch.featured === true) {
+    await db.update(lessonItems).set({ featured: false }).where(eq(lessonItems.lessonId, owned.lesson.id));
+  }
+  if (patch.featured !== undefined) {
+    await db.update(lessonItems).set({ featured: patch.featured }).where(eq(lessonItems.id, id));
+  }
   const set: Partial<typeof lessonItems.$inferInsert> = {};
   if (patch.duration !== undefined) set.duration = patch.duration;
   if (patch.shareNote !== undefined) set.shareNote = patch.shareNote;

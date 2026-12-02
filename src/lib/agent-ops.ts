@@ -121,6 +121,7 @@ const itemFields = {
   level: z.enum(LEVELS).nullable().optional(),
   note: z.string().max(2000).optional(),
   assignment: z.boolean().optional(),
+  featured: z.boolean().optional(),
 };
 
 const opSchema = z.discriminatedUnion("op", [
@@ -169,7 +170,7 @@ export const envelopeSchema = z.object({
 });
 
 // הגדרת שדות הפריט שחלים על פריטים חדשים שנוצרו (קישורים או תמונה).
-async function applyItemFields(teacherId: number, created: Array<{ id: number; itemId: number }>, f: Partial<Record<"type" | "phase" | "duration" | "level" | "note" | "assignment", unknown>>) {
+async function applyItemFields(teacherId: number, created: Array<{ id: number; itemId: number }>, f: Partial<Record<"type" | "phase" | "duration" | "level" | "note" | "assignment" | "featured", unknown>>) {
   for (const c of created) {
     if (f.type !== undefined) await updateItem(c.itemId, teacherId, { contentType: f.type as string });
     const patch: Parameters<typeof updateLessonItem>[2] = {};
@@ -178,6 +179,7 @@ async function applyItemFields(teacherId: number, created: Array<{ id: number; i
     if (f.level !== undefined) patch.level = f.level as string | null;
     if (f.note !== undefined) patch.note = f.note as string;
     if (f.assignment !== undefined) patch.isAssignment = f.assignment as boolean;
+    if (f.featured !== undefined) patch.featured = f.featured as boolean;
     if (Object.keys(patch).length) await updateLessonItem(c.id, teacherId, patch);
   }
 }
@@ -259,6 +261,7 @@ async function run(ws: Workspace, op: AgentOp): Promise<Record<string, unknown>>
       if (op.level !== undefined) patch.level = op.level;
       if (op.note !== undefined) patch.note = op.note;
       if (op.assignment !== undefined) patch.isAssignment = op.assignment;
+      if (op.featured !== undefined) patch.featured = op.featured;
       if (Object.keys(patch).length) await updateLessonItem(li.id, tid, patch);
       ws.dirty();
       return { item_id: li.id };

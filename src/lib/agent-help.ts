@@ -11,6 +11,7 @@ export function helpDoc(origin: string) {
     level: `רמה: ${LEVELS.join(" | ")} (או null)`,
     note: "הערה למורה, עד 2000 תווים",
     assignment: "true = משימת הגשה לתלמידים",
+    featured: "true = הפריט המובלט בעמוד התלמיד (אחד לכל שיעור; הדלקה מכבה את הקודם)",
   };
   return {
     name: "הרצף של חומר פתוח — API לסוכנים",

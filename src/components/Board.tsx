@@ -32,6 +32,7 @@ import LinkPreviewDialog from "./board-link-preview";
 import LessonMode from "./board-lesson-mode";
 import { Menu, MenuDivider, MenuItem, PickPill } from "./ui-menu";
 import SubmissionsDialog from "./board-submissions";
+import StudentManage from "./board-student-manage";
 import { imageFiles, imageFileToDataUrl } from "./image-upload";
 import GroupSettings from "./board-settings";
 import { ActivityDialog, HtmlDialog, looksLikeHtml, type HtmlTarget } from "./board-html";
@@ -62,6 +63,7 @@ import {
   ExternalLink,
   EyeOff,
   GraduationCap,
+  ListChecks,
   MapPinXInside,
   MonitorPlay,
   MoreHorizontal,
@@ -99,6 +101,7 @@ type LessonItem = {
   phase: string | null;
   note: string;
   isAssignment: boolean;
+  featured?: boolean;
   duration: string | null;
   shareNote: boolean;
   item: Item;
@@ -1697,6 +1700,7 @@ export default function Board({ groupId }: { groupId: number }) {
   const [publishFor, setPublishFor] = useState<LessonItem | null>(null);
   const [publishLessonFor, setPublishLessonFor] = useState<Lesson | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [manageOpen, setManageOpen] = useState(false);
   const [terms, setTerms] = useState<Terms>({ classes: [], subjects: [], categories: [] });
   const [notice, setNotice] = useState("");
   const activeRef = useRef<number | null>(null);
@@ -2233,6 +2237,9 @@ export default function Board({ groupId }: { groupId: number }) {
           <a className="btn btn-ghost" href={`/s/g/${group.id}`} data-tour="student-view" data-tip="כך התלמידים רואים את הקבוצה: רק שיעורים שפתחת להם">
             <GraduationCap size={16} strokeWidth={2} /> תצוגת תלמיד
           </a>
+          <button className="btn btn-ghost" onClick={() => setManageOpen(true)} data-tip="לפתוח כמה שיעורים יחד, לסמן מטלות ולבחור מה מובלט לתלמידים">
+            <ListChecks size={16} strokeWidth={2} /> ניהול תצוגה
+          </button>
           <button
             className="btn btn-ghost"
             data-tour="join-code"
@@ -2257,6 +2264,21 @@ export default function Board({ groupId }: { groupId: number }) {
         <p className="mx-auto max-w-[110rem] mb-3 rounded-full bg-blue-soft px-4 py-2 text-sm text-blue-dark" role="status">
           {notice}
         </p>
+      )}
+
+      {manageOpen && (
+        <StudentManage
+          lessons={data.lessons.map((l) => ({
+            id: l.id,
+            title: l.title,
+            topicId: l.topicId,
+            openedAt: l.openedAt,
+            items: l.items.map((li) => ({ id: li.id, phase: li.phase, isAssignment: li.isAssignment, featured: Boolean(li.featured), item: { title: li.item.title } })),
+          }))}
+          topics={data.topics}
+          onChanged={load}
+          onClose={() => setManageOpen(false)}
+        />
       )}
 
       {settingsOpen && (

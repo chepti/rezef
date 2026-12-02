@@ -145,6 +145,8 @@ export const lessonItems = pgTable("lesson_items", {
   // רמת קושי לחומרים מדורגים: base | mid | advanced
   level: text("level"),
   isAssignment: boolean("is_assignment").notNull().default(false),
+  // הפריט המובלט בעמוד התלמיד (כרטיס גדול, ראשון). פריט אחד לכל היותר בשיעור.
+  featured: boolean("featured").notNull().default(false),
   // משך מתוכנן, באותה סקאלה כמו טופס ההעלאה בחומר פתוח: quarter | half | lesson | double | unit
   duration: text("duration"),
   // המורה הסכימה שהערת השימוש תופיע בחומר פתוח ("איך משתמשים"). ברירת מחדל: פרטית.
@@ -238,6 +240,22 @@ export const submissions = pgTable(
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
   },
   (t) => [uniqueIndex("submissions_member_item_idx").on(t.membershipId, t.lessonItemId)],
+);
+
+// סימון "כבר צפיתי" של תלמיד על פריט. פרטי לתלמיד, לבחירתו, ולא מדווח למורה.
+export const itemSeen = pgTable(
+  "item_seen",
+  {
+    id: serial("id").primaryKey(),
+    membershipId: integer("membership_id")
+      .notNull()
+      .references(() => memberships.id, { onDelete: "cascade" }),
+    lessonItemId: integer("lesson_item_id")
+      .notNull()
+      .references(() => lessonItems.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => [uniqueIndex("item_seen_member_item_idx").on(t.membershipId, t.lessonItemId)],
 );
 
 // "תצוגת לוח": תמונה של מה שהמורה ציירה על המסך במצב שיעור, שנשמרת לתלמידים.

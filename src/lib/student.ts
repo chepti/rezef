@@ -6,7 +6,7 @@ import { HttpError, errorResponse, requireTeacher } from "./session";
 import { resolveEmbed } from "./embed";
 import { studentsEnabled } from "./admin";
 
-const { students, memberships, submissions, groups, sequences, lessons, lessonItems, items, topics, lessonBoards, allowedDomains, teachers } = tables;
+const { students, memberships, submissions, itemSeen, groups, sequences, lessons, lessonItems, items, topics, lessonBoards, allowedDomains, teachers } = tables;
 
 export const STUDENT_COOKIE = "rezef_student";
 export const STUDENT_STATE_COOKIE = "rezef_student_state";
@@ -262,6 +262,8 @@ export async function studentGroupView(groupId: number) {
     : [];
   const mine = viewer.kind === "student" ? await db.select().from(submissions).where(eq(submissions.membershipId, viewer.membershipId)) : [];
   const submissionOf = new Map(mine.map((r) => [r.lessonItemId, r]));
+  const seenRows = viewer.kind === "student" ? await db.select({ id: itemSeen.lessonItemId }).from(itemSeen).where(eq(itemSeen.membershipId, viewer.membershipId)) : [];
+  const seenIds = new Set(seenRows.map((r) => r.id));
 
   const links = new Map<number, string | null>();
   await Promise.all(
@@ -289,6 +291,8 @@ export async function studentGroupView(groupId: number) {
         items: itemRows
           // פריטי "רקע" הם חומר עזר למורה ולא מוצגים לתלמידים.
           .filter((r) => r.li.lessonId === l.id && r.li.phase !== "רקע")
+          // הפריט המובלט ראשון (והגדול); השאר בסדר שהמורה קבעה.
+          .sort((a, b) => Number(b.li.featured) - Number(a.li.featured))
           .map((r) => ({
             id: r.li.id,
             title: r.item.title,
@@ -298,6 +302,8 @@ export async function studentGroupView(groupId: number) {
             url: (r.item.openstuffPostId ? links.get(r.item.openstuffPostId) : null) ?? r.item.url,
             phase: r.li.phase,
             isAssignment: r.li.isAssignment,
+            featured: r.li.featured,
+            seen: seenIds.has(r.li.id),
             submission: submissionView(submissionOf.get(r.li.id)),
           })),
       })),
@@ -349,6 +355,17 @@ export async function deleteSubmission(studentId: number, lessonItemId: number) 
   await db.delete(submissions).where(and(eq(submissions.membershipId, row.membershipId), eq(submissions.lessonItemId, lessonItemId)));
 }
 
+// "כבר צפיתי": סימון פרטי של התלמיד, לבחירתו.
+export async function setItemSeen(studentId: number, lessonItemId: number, seen: boolean) {
+  const db = await getDb();
+  const row = await memberItem(studentId, lessonItemId);
+  if (seen) {
+    await db.insert(itemSeen).values({ membershipId: row.membershipId, lessonItemId }).onConflictDoNothing();
+  } else {
+    await db.delete(itemSeen).where(and(eq(itemSeen.membershipId, row.membershipId), eq(itemSeen.lessonItemId, lessonItemId)));
+  }
+}
+
 // האם אפשר להציג את הפריט בתוך הדף של התלמיד. רק לפריט שהתלמיד רשאי לראות.
 export async function studentItemEmbed(studentId: number, lessonItemId: number) {
   const row = await memberItem(studentId, lessonItemId);
@@ -380,6 +397,11 @@ export async function setLessonOpen(lessonId: number, teacherId: number, isOpen:
     .update(lessons)
     .set({ openedAt: isOpen ? new Date() : null })
     .where(eq(lessons.id, lessonId));
+}
+
+// פתיחה או הסתרה של כמה שיעורים בבת אחת. כל שיעור נבדק בנפרד שהוא של המורה.
+export async function setLessonsOpen(lessonIds: number[], teacherId: number, isOpen: boolean) {
+  for (const id of lessonIds) await setLessonOpen(id, teacherId, isOpen);
 }
 
 const MAX_BOARDS = 12;

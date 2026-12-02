@@ -15,6 +15,8 @@ type ViewItem = {
   url: string;
   phase: string | null;
   isAssignment: boolean;
+  featured: boolean;
+  seen: boolean;
   submission: Submission | null;
 };
 type ViewLesson = {
@@ -68,16 +70,17 @@ function Ring({ done, total, color }: { done: number; total: number; color: stri
 
 /* ---------- כרטיס פריט ---------- */
 
-function ItemCard({ item, big, onOpen }: { item: ViewItem; big: boolean; onOpen: () => void }) {
+function ItemCard({ item, big, onOpen, onSeen }: { item: ViewItem; big: boolean; onOpen: () => void; onSeen: ((seen: boolean) => void) | null }) {
   const type = typeOf(item);
   const { icon: Icon, color } = TYPE_META[type];
   const sub = item.submission;
   return (
+    <div className={`relative flex ${big ? "sm:col-span-2 sm:row-span-2" : ""}`}>
     <button
       type="button"
       onClick={onOpen}
-      className={`group/card relative flex flex-col overflow-hidden rounded-3xl border bg-white text-start shadow-sm transition hover:-translate-y-1 hover:shadow-xl ${
-        big ? "sm:col-span-2 sm:row-span-2" : ""
+      className={`group/card relative flex w-full flex-col overflow-hidden rounded-3xl border bg-white text-start shadow-sm transition hover:-translate-y-1 hover:shadow-xl ${
+        item.seen ? "opacity-70 hover:opacity-100" : ""
       } ${item.isAssignment ? "border-orange/60" : "border-line"}`}
     >
       <div className={`relative w-full bg-blue-soft ${big ? "aspect-[16/9] sm:flex-1 sm:aspect-auto sm:min-h-64" : "aspect-[16/10]"}`}>
@@ -115,6 +118,22 @@ function ItemCard({ item, big, onOpen }: { item: ViewItem; big: boolean; onOpen:
         </p>
       </div>
     </button>
+    {onSeen && (
+      // סימון פרטי "כבר צפיתי". כפתור נפרד ליד הכרטיס, כדי שלא יפתח אותו.
+      <button
+        type="button"
+        onClick={() => onSeen(!item.seen)}
+        aria-pressed={item.seen}
+        aria-label={item.seen ? "ביטול הסימון: כבר צפיתי" : "סימון: כבר צפיתי"}
+        title={item.seen ? "ראיתי. לחצו לביטול" : "סימון שכבר צפיתי בפריט"}
+        className={`absolute bottom-3 end-3 flex h-9 w-9 items-center justify-center rounded-full border-2 shadow-md transition hover:scale-110 ${
+          item.seen ? "border-green-600 bg-green-600 text-white" : "border-line bg-white text-muted hover:border-green-600 hover:text-green-600"
+        }`}
+      >
+        <Check size={18} strokeWidth={2} />
+      </button>
+    )}
+    </div>
   );
 }
 
@@ -451,6 +470,18 @@ export default function StudentGroup({ groupId }: { groupId: number }) {
     );
   }
 
+  // אופטימי: הסימון מופיע מיד, ונחזר אם השמירה נכשלה.
+  function markSeen(lessonId: number, itemId: number, seen: boolean) {
+    const set = (value: boolean) =>
+      setView((prev) =>
+        prev ? { ...prev, lessons: prev.lessons.map((l) => (l.id === lessonId ? { ...l, items: l.items.map((i) => (i.id === itemId ? { ...i, seen: value } : i)) } : l)) } : prev,
+      );
+    set(seen);
+    fetch("/api/student/seen", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ lessonItemId: itemId, seen }) })
+      .then((r) => !r.ok && set(!seen))
+      .catch(() => set(!seen));
+  }
+
   return (
     <main className="pb-12">
       {isTeacher && (
@@ -613,8 +644,14 @@ export default function StudentGroup({ groupId }: { groupId: number }) {
             {lesson.items.length > 0 ? (
               <section className="grid auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {lesson.items.map((item, i) => (
-                  // הפריט הראשון גדול: הוא בדרך כלל לב השיעור.
-                  <ItemCard key={item.id} item={item} big={i === 0 && lesson.items.length > 2} onOpen={() => setOpenItem(item.id)} />
+                  // המורה בחרה פריט מובלט: הוא גדול וראשון. בלי בחירה, הראשון גדול כי הוא בדרך כלל לב השיעור.
+                  <ItemCard
+                    key={item.id}
+                    item={item}
+                    big={lesson.items.length > 1 && (item.featured || (i === 0 && lesson.items.length > 2 && !lesson.items.some((x) => x.featured)))}
+                    onOpen={() => setOpenItem(item.id)}
+                    onSeen={isTeacher ? null : (seen) => markSeen(lesson.id, item.id, seen)}
+                  />
                 ))}
               </section>
             ) : (
