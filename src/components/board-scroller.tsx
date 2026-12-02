@@ -87,7 +87,7 @@ export function LessonTimeline({
             onClick={() => onPick(l.id)}
             aria-current={l.id === activeId}
             aria-label={`שיעור ${i + 1}: ${l.title}`}
-            data-tip={`${l.title}${l.open ? " · פתוח לתלמידים" : ""}${l.hasItems ? "" : " · ריק"}`}
+            title={`${l.title}${l.open ? " · פתוח לתלמידים" : ""}${l.hasItems ? "" : " · ריק"}`}
             className={`relative flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold tabular-nums transition ${
               l.id === activeId ? "scale-110 shadow-md" : "hover:scale-105"
             }`}

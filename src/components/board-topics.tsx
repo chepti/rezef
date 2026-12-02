@@ -55,7 +55,7 @@ function Tab({
           size={Math.max(6, Math.min(24, name.length + 1))}
           className="min-w-0 bg-transparent font-extrabold outline-none"
           aria-label="שם הנושא (אפשר לערוך)"
-          data-tip="לחצו כדי לשנות את שם הנושא"
+          title="לחצו כדי לשנות את שם הנושא"
         />
       ) : (
         <span className="font-bold text-ink/80">{topic.name}</span>
@@ -63,7 +63,7 @@ function Tab({
       <span
         className="rounded-full px-2 py-0.5 text-xs font-medium tabular-nums"
         style={{ background: active ? "rgba(255,255,255,0.75)" : topicTint(topic.color, 14), color: "var(--ink)" }}
-        data-tip={`${lessonCount} שיעורים בנושא`}
+        title={`${lessonCount} שיעורים בנושא`}
       >
         {lessonCount}
       </span>
@@ -91,7 +91,7 @@ export default function TopicBar({
       {topics.map((t) => (
         <Tab key={t.id} topic={t} lessonCount={lessonCounts[t.id] ?? 0} active={t.id === currentId} onSelect={() => onSelect(t.id)} onRename={(name) => onRename(t.id, name)} />
       ))}
-      <button className="btn btn-ghost mb-1 ms-1 shrink-0 !px-3 !py-1.5" data-tip="נושא חדש: קבוצת שיעורים עם צבע משלה" aria-label="נושא חדש" onClick={onAdd}>
+      <button className="btn btn-ghost mb-1 ms-1 shrink-0 !px-3 !py-1.5" title="נושא חדש: קבוצת שיעורים עם צבע משלה" aria-label="נושא חדש" onClick={onAdd}>
         <Plus size={16} strokeWidth={2} /> נושא
       </button>
     </div>
