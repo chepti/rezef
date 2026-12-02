@@ -333,6 +333,22 @@ export const activityAttempts = pgTable(
   (t) => [uniqueIndex("activity_attempts_key_idx").on(t.membershipId, t.lessonItemId, t.clientKey)],
 );
 
+// "מתאים": מורה גררה פריט מההצעות אל שיעור. הפריט עולה בהצעות לחיפוש דומה (שלה, ואם כמה מורים הסכימו, גם של אחרות).
+export const relevancePicks = pgTable(
+  "relevance_picks",
+  {
+    id: serial("id").primaryKey(),
+    teacherId: integer("teacher_id")
+      .notNull()
+      .references(() => teachers.id, { onDelete: "cascade" }),
+    postId: integer("post_id").notNull(),
+    context: text("context").notNull(),
+    stems: text("stems").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => [uniqueIndex("relevance_picks_unique_idx").on(t.teacherId, t.postId, t.stems)],
+);
+
 // "לא קשור": מורה סימנה שפריט מהמאגר לא שייך לחיפוש מסוים (למשל "קשר כימי" מחזיר גרף במתמטיקה).
 // stems הם שורשי המילים של ההקשר, כדי שגם "קשרים כימיים" יתאימו.
 export const relevanceFlags = pgTable(

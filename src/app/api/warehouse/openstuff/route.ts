@@ -3,7 +3,7 @@ import { groupContext, usedPostIds } from "@/lib/board";
 import { HttpError } from "@/lib/session";
 import { numId, withTeacher } from "@/lib/http";
 import { searchOpenstuff } from "@/lib/openstuff";
-import { hiddenPostIds } from "@/lib/relevance";
+import { boostedPostIds, hiddenPostIds } from "@/lib/relevance";
 
 export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams;
@@ -14,7 +14,14 @@ export async function GET(req: NextRequest) {
     const topic = sp.get("topic") ?? "";
     // פריטים שסומנו "לא קשור" להקשר הזה (על ידי המורה, או על ידי כמה מורים) מדולגים כמו פריטים שכבר ברצף.
     const hidden = await hiddenPostIds(teacher.id, `${q} ${topic}`).catch(() => []);
+    const used = await usedPostIds(ctx.id);
     try {
+      // boost=1: מה שהמורה (או כמה מורים) בחרו בהקשר דומה. חוזר ראשון, בלי סינון כיתה ותחום.
+      if (sp.get("boost") === "1") {
+        const ids = await boostedPostIds(teacher.id, `${q} ${topic}`, [...used, ...hidden]).catch(() => []);
+        if (ids.length === 0) return { total: 0, cards: [] };
+        return await searchOpenstuff({ include: ids, page, exclude: used });
+      }
       // ברירת מחדל: לפי הכיתה והתחום של הקבוצה. all=1 פותח את כל המאגר; noClass/noSubject משחררים סינון אחד בלבד.
       const all = sp.get("all") === "1";
       return await searchOpenstuff({
@@ -25,7 +32,7 @@ export async function GET(req: NextRequest) {
         // related=1: פריטים שקשורים לשם השיעור ולשם הנושא (מספיק שמילה אחת מופיעה).
         related: sp.get("related") === "1",
         topic,
-        exclude: [...new Set([...(await usedPostIds(ctx.id)), ...hidden])],
+        exclude: [...new Set([...used, ...hidden])],
       });
     } catch {
       throw new HttpError(502, "חומר פתוח לא ענה כרגע");

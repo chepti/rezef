@@ -287,7 +287,8 @@ export async function studentGroupView(groupId: number) {
         recap: l.recap,
         boards: boards.filter((b) => b.lessonId === l.id).map((b) => ({ id: b.id, image: b.image, caption: b.caption })),
         items: itemRows
-          .filter((r) => r.li.lessonId === l.id)
+          // פריטי "רקע" הם חומר עזר למורה ולא מוצגים לתלמידים.
+          .filter((r) => r.li.lessonId === l.id && r.li.phase !== "רקע")
           .map((r) => ({
             id: r.li.id,
             title: r.item.title,

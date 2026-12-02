@@ -190,7 +190,10 @@ export default function LessonMode({
   nextLesson: { id: number; title: string } | null;
   onClose: () => void;
 }) {
-  const items = lesson.items;
+  // פריטי "רקע" הם חומר עזר למורה: לא מוצגים במקרן אלא אם המורה מבקשת (כפתור בסוף הרשימה).
+  const [showBackground, setShowBackground] = useState(false);
+  const backgroundCount = lesson.items.filter((li) => li.phase === "רקע").length;
+  const items = useMemo(() => (showBackground ? lesson.items : lesson.items.filter((li) => li.phase !== "רקע")), [lesson.items, showBackground]);
   // ‎-1 הוא שקופית הפתיחה, ו-items.length הוא מסך הסיכום.
   const [idx, setIdx] = useState(-1);
   const [railOpen, setRailOpen] = useState(true);
@@ -613,6 +616,26 @@ export default function LessonMode({
                 סיכום השיעור
               </button>
             </li>
+            {backgroundCount > 0 && (
+              <li>
+                <button
+                  type="button"
+                  className="w-full rounded-2xl border border-dashed border-line p-2 text-start text-xs text-muted transition hover:bg-page"
+                  onClick={() => {
+                    const curId = current?.id;
+                    const next = !showBackground;
+                    setShowBackground(next);
+                    if (curId != null) {
+                      const list = lesson.items.filter((li) => next || li.phase !== "רקע");
+                      const ni = list.findIndex((li) => li.id === curId);
+                      setIdx(ni >= 0 ? ni : -1);
+                    }
+                  }}
+                >
+                  {showBackground ? `הסתרת ${backgroundCount} פריטי רקע` : `${backgroundCount} פריטי רקע מוסתרים. הצגה`}
+                </button>
+              </li>
+            )}
           </ol>
         </aside>
       )}

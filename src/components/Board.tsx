@@ -1176,19 +1176,32 @@ function Warehouse({
   const flagContext = typed || `${autoActive ? autoQuery : ""} ${topicName}`.trim();
   const [hiddenPosts, setHiddenPosts] = useState<Set<number>>(new Set());
   const [flagNote, setFlagNote] = useState<{ postId: number; title: string; context: string } | null>(null);
+  // פריט מההצעות שנגרר אל שיעור או לקישורים הכלליים: סימן שהוא מתאים להקשר הזה, והוא יעלה בהצעות דומות.
+  useDndMonitor({
+    onDragEnd: (e) => {
+      const over = e.over ? String(e.over.id) : "";
+      if (!over || over === "unrelated-zone" || !flagContext) return;
+      const card = (e.active.data.current as { card?: WhCard } | undefined)?.card;
+      if (card?.kind !== "os") return;
+      api("/api/warehouse/pick", "POST", { postId: card.postId, context: flagContext }).catch(() => {});
+    },
+  });
 
   // חיפוש שהוקלד: רק התוצאות שלו. לפי שם השיעור: קודם מה שקשור לשיעור ולנושא, ורק אחריו שאר הכיתה והתחום.
   const tiers: Tier[] = useMemo(() => {
     const scope: Record<string, string> = all
       ? { all: "1" }
       : { ...(relaxClass ? { noClass: "1" } : {}), ...(relaxSubject ? { noSubject: "1" } : {}) };
-    if (typed) return [{ label: "", query: { ...scope, q: typed } }];
+    // המלצות לפי בחירות קודמות של מורים בהקשר דומה: ראשונות, בלי סינון כיתה ותחום.
+    const boost = (q: string): Tier => ({ label: "מתאימים לפי בחירות של מורים", query: { boost: "1", q, topic: topicName } });
+    if (typed) return [boost(typed), { label: "", query: { ...scope, q: typed } }];
     // ראשונים: פריטים מרצפים משותפים של מורים שאני עוקבת אחריהם (לפי ההיקף שבחרתי לכל אחת), גם מה שאינו במאגר הרשמי.
     const peers: Tier = { label: "ממורים שאת עוקבת אחריהם", source: "following", query: { q: autoActive ? autoQuery : "", topic: topicName } };
-    if (!autoActive) return [peers, { label: "מהכיתה ומהתחום", query: scope }];
+    if (!autoActive) return [peers, ...(topicName ? [boost("")] : []), { label: "מהכיתה ומהתחום", query: scope }];
     const related = { related: "1", q: autoQuery, topic: topicName };
     return [
       peers,
+      boost(autoQuery),
       { label: `קשורים לשיעור "${autoQuery}"`, query: { ...scope, ...related } },
       ...(all ? [] : [{ label: "קשורים, מכיתות ומתחומים אחרים", query: { all: "1", ...related } }]),
       { label: all ? "עוד מהמאגר" : "עוד מהכיתה ומהתחום", query: scope },

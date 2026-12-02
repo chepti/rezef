@@ -60,6 +60,8 @@ export async function searchOpenstuff(opts: {
   exclude?: number[];
   related?: boolean;
   topic?: string;
+  // מזהי פוסטים מועדפים (המלצות מורים): חוזרים לפי הסדר הזה, בלי סינון כיתה, תחום או חיפוש.
+  include?: number[];
 }): Promise<{ cards: WarehouseCard[]; total: number }> {
   // נקודת החיפוש של תוסף הגשר: ממיינת מהפופולרי ומטה, ומדלגת על מה שכבר ברצף.
   const params = new URLSearchParams({ per_page: "24", page: String(opts.page ?? 1) });
@@ -70,6 +72,7 @@ export async function searchOpenstuff(opts: {
   }
   if (opts.className) params.set("class", opts.className);
   if (opts.subjectName) params.set("subject", opts.subjectName);
+  if (opts.include?.length) params.set("include", opts.include.slice(0, 40).join(","));
   if (opts.exclude?.length) params.set("exclude", opts.exclude.slice(0, 500).join(","));
 
   const res = await fetch(`${WP}/wp-json/rezef/v1/search?${params}`, {
