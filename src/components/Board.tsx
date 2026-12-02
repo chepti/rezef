@@ -22,6 +22,8 @@ import { CSS } from "@dnd-kit/utilities";
 import TopicBar, { type Topic, topicTint } from "./board-topics";
 import { ScrollArrows, LessonTimeline } from "./board-scroller";
 import FlowGuide from "./board-flow";
+import Tour, { startTour } from "./Tour";
+import { BOARD_TOUR } from "@/lib/tours";
 import PublishDialog, { type Terms } from "./board-publish";
 import PublishLessonDialog from "./board-publish-lesson";
 import PreviewDialog from "./board-preview";
@@ -41,6 +43,7 @@ import {
   ChevronDown,
   ChevronUp,
   ClipboardCheck,
+  CircleHelp,
   Copy,
   GripVertical,
   Info,
@@ -2199,6 +2202,7 @@ export default function Board({ groupId }: { groupId: number }) {
 
   return (
     <div className="px-5 py-8">
+      <Tour id="board" steps={BOARD_TOUR} delay={1200} />
       <div className="mx-auto max-w-[110rem] mb-4 flex flex-wrap items-center gap-3">
         <h1 className="text-3xl font-extrabold">{group.name}</h1>
         {group.className && <span className="rounded-full bg-blue-soft text-blue-dark px-3 py-1 text-sm">כיתה {group.className}</span>}
@@ -2211,18 +2215,23 @@ export default function Board({ groupId }: { groupId: number }) {
         <button
           className={`btn-icon bg-white border border-line !p-2 ${settingsOpen ? "!bg-blue-soft !text-blue-dark" : ""}`}
           data-tip="הגדרות הקבוצה: כיתה, תחום ותגיות"
+          data-tour="settings"
           aria-label="הגדרות הקבוצה"
           aria-expanded={settingsOpen}
           onClick={() => setSettingsOpen((v) => !v)}
         >
           <Settings2 size={16} strokeWidth={2} />
         </button>
+        <button className="btn-icon bg-white border border-line !p-2" data-tip="סיור מודרך בלוח" aria-label="סיור מודרך בלוח" onClick={() => startTour("board")}>
+          <CircleHelp size={16} strokeWidth={2} />
+        </button>
         <div className="ms-auto flex gap-2">
-          <a className="btn btn-ghost" href={`/s/g/${group.id}`} data-tip="כך התלמידים רואים את הקבוצה: רק שיעורים שפתחת להם">
+          <a className="btn btn-ghost" href={`/s/g/${group.id}`} data-tour="student-view" data-tip="כך התלמידים רואים את הקבוצה: רק שיעורים שפתחת להם">
             <GraduationCap size={16} strokeWidth={2} /> תצוגת תלמיד
           </a>
           <button
             className="btn btn-ghost"
+            data-tour="join-code"
             data-tip="הקוד שהתלמידים יזינו כדי להצטרף"
             data-tip-edge="left"
             onClick={() => {
@@ -2428,7 +2437,7 @@ export default function Board({ groupId }: { groupId: number }) {
                     }}
                   />
                 </div>
-                <button className="btn btn-primary shrink-0" onClick={addLesson} data-tip="שיעור חדש בסוף הנושא">
+                <button className="btn btn-primary shrink-0" onClick={addLesson} data-tour="new-lesson" data-tip="שיעור חדש בסוף הנושא">
                   <Plus size={16} strokeWidth={2} /> שיעור חדש
                 </button>
               </div>

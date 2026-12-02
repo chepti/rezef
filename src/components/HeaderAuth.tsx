@@ -78,15 +78,15 @@ export default function HeaderAuth() {
     <div className="relative" ref={box}>
       <button
         type="button"
-        className="flex items-center gap-2 rounded-full border border-line bg-white py-1 pe-3 ps-1 transition hover:border-blue"
+        className="flex h-10 w-10 items-center justify-center rounded-full bg-blue text-base font-bold text-white ring-2 ring-white transition hover:brightness-110 hover:shadow-md"
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-label={`תפריט משתמש: ${label}`}
+        data-tip-pos="below"
+        data-tip={label}
         onClick={() => setOpen((v) => !v)}
       >
-        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-blue text-sm font-bold text-white" aria-hidden>
-          {label.trim().charAt(0) || "?"}
-        </span>
-        <span className="max-w-32 truncate text-sm font-medium">{label}</span>
+        {label.trim().charAt(0) || "?"}
       </button>
       {open && (
         <div role="menu" className="absolute end-0 top-full z-50 mt-2 w-56 overflow-hidden rounded-2xl border border-line bg-white py-1 shadow-xl">

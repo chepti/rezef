@@ -1,11 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Tour, { startTour } from "./Tour";
+import { LESSON_MODE_TOUR } from "@/lib/tours";
 import {
   ArrowLeft,
   ArrowRight,
   Check,
   ChevronDown,
+  CircleHelp,
   ExternalLink,
   Eye,
   EyeOff,
@@ -538,6 +541,7 @@ export default function LessonMode({
 
   return (
     <div className="fixed inset-0 z-[120] flex bg-page" role="dialog" aria-label={`מצב שיעור: ${lesson.title}`}>
+      <Tour id="lesson-mode" steps={LESSON_MODE_TOUR} delay={700} />
       {/* סרגל נשלף: פריטי השיעור לפי הסדר */}
       {railOpen && (
         <aside className="flex w-64 shrink-0 flex-col border-e border-line bg-white">
@@ -762,6 +766,9 @@ export default function LessonMode({
                 </button>
               </div>
               <div className={`${FLOAT} flex items-center gap-0.5 p-1`}>
+                <button className="btn-icon !p-2" data-tip="סיור קצר בכפתורים" data-tip-pos="below" aria-label="סיור קצר בכפתורים" onClick={() => startTour("lesson-mode")}>
+                  <CircleHelp size={18} strokeWidth={2} />
+                </button>
                 <button className="btn-icon !p-2" data-tip={full ? "יציאה ממסך מלא" : "מסך מלא"} data-tip-pos="below" aria-label="מסך מלא" onClick={toggleFull}>
                   {full ? <Minimize size={18} strokeWidth={2} /> : <Maximize size={18} strokeWidth={2} />}
                 </button>

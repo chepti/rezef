@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowLeft, BookOpen, ClipboardCheck, FolderPlus, KeyRound, Layers, LifeBuoy, LockOpen, Plus, Settings, UsersRound } from "lucide-react";
+import { ArrowLeft, BookOpen, CircleHelp, ClipboardCheck, FolderPlus, KeyRound, Layers, LifeBuoy, LockOpen, Plus, Settings, UsersRound } from "lucide-react";
 import TagInput from "./tag-input";
+import Tour, { startTour } from "./Tour";
+import { DASHBOARD_TOUR } from "@/lib/tours";
 
 type Group = {
   id: number;
@@ -225,13 +227,17 @@ export default function Dashboard() {
 
   return (
     <div className="mx-auto max-w-7xl px-5 py-10">
+      {groups !== null && <Tour id="dashboard" steps={DASHBOARD_TOUR} />}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-8">
         <div>
           <h1 className="text-3xl font-extrabold">הקבוצות שלי</h1>
           {groups && groups.length > 0 && <p className="text-muted mt-1">בוחרים קבוצה כדי להמשיך את הרצף שלה</p>}
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link href="/teachers" className="btn btn-ghost" data-tip="מורים ששיתפו רצף: צפייה, מעקב וקבלת הצעות מהם בזמן בנייה">
+          <button className="btn-icon bg-white border border-line !p-2.5" data-tip="סיור מודרך בדף" aria-label="סיור מודרך בדף" onClick={() => startTour("dashboard")}>
+            <CircleHelp size={18} strokeWidth={2} />
+          </button>
+          <Link href="/teachers" className="btn btn-ghost" data-tour="teachers" data-tip="מורים ששיתפו רצף: צפייה, מעקב וקבלת הצעות מהם בזמן בנייה">
             <UsersRound size={16} strokeWidth={2} /> מורים
           </Link>
           {isAdmin && (
@@ -239,7 +245,7 @@ export default function Dashboard() {
               <Settings size={16} strokeWidth={2} /> ניהול
             </Link>
           )}
-          <button className="btn btn-primary" onClick={() => setCreating((v) => !v)}>
+          <button className="btn btn-primary" data-tour="new-group" onClick={() => setCreating((v) => !v)}>
             <Plus size={18} strokeWidth={2} /> קבוצה חדשה
           </button>
         </div>
@@ -315,13 +321,13 @@ export default function Dashboard() {
         </div>
       ) : (
         <div className={`rounded-[2rem] bg-linear-to-b from-blue-soft/70 to-transparent p-3 sm:p-5 ${stats ? "lg:grid lg:grid-cols-[1fr_17rem] lg:gap-6 lg:items-start" : ""}`}>
-          <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3 content-start">
+          <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3 content-start" data-tour="folders">
             {sortGroups(groups, stats).map((g, i) => (
               <Folder key={g.id} g={g} s={stats?.byGroup[g.id]} active={i === 0} />
             ))}
           </div>
           {stats && (
-            <aside className="mt-6 lg:mt-0 bg-white border border-line rounded-3xl p-5 shadow-sm">
+            <aside data-tour="stats" className="mt-6 lg:mt-0 bg-white border border-line rounded-3xl p-5 shadow-sm">
               <h2 className="font-bold mb-4">במבט אחד</h2>
               <div className="grid grid-cols-2 gap-y-5 gap-x-3">
                 <Ring

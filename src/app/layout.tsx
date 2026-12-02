@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { MessageSquare } from "lucide-react";
+import { CircleHelp, MessageSquare } from "lucide-react";
 import { Rubik } from "next/font/google";
 import HeaderAuth from "@/components/HeaderAuth";
 import "./globals.css";
@@ -25,9 +25,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <div className="mx-auto max-w-7xl px-5 py-2 flex items-center gap-4">
             <Link href="/" className="flex items-center gap-3" aria-label="הרצף של חומר פתוח">
               <Image src="/logo.png" alt="חומר פתוח" width={96} height={48} priority />
-              <span className="text-lg font-extrabold">הרצף</span>
+              <span className="text-3xl font-extrabold leading-none tracking-tight">הרצף</span>
             </Link>
             <div className="ms-auto flex items-center gap-3">
+              <Link href="/help" className="btn btn-ghost !py-1.5" data-tip-pos="below" data-tip="מדריך, שאלות נפוצות וסיור מודרך" aria-label="עזרה">
+                <CircleHelp size={18} strokeWidth={2} /> עזרה
+              </Link>
               <HeaderAuth />
             </div>
           </div>
