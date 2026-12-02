@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { Compass, LayoutGrid, MonitorPlay } from "lucide-react";
 
@@ -25,9 +26,9 @@ export default function HelpActions() {
 
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <a href="/?tour=dashboard" className="btn btn-primary">
+      <Link href="/?tour=dashboard" className="btn btn-primary">
         <LayoutGrid size={16} strokeWidth={2} /> סיור בדף הקבוצות
-      </a>
+      </Link>
       <button type="button" className="btn btn-primary" onClick={boardTour}>
         <Compass size={16} strokeWidth={2} /> סיור בלוח הרצף
       </button>
