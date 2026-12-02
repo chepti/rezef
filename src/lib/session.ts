@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { getDb, tables } from "@/db";
 import { readSessionToken, SESSION_COOKIE } from "./auth";
 
@@ -14,9 +14,30 @@ export class HttpError extends Error {
 
 export type Teacher = typeof tables.teachers.$inferSelect;
 
+// מורים שזוהו לפי מפתח סוכן (ולא לפי כניסה בדפדפן). לסוכן אין גישה לניהול ולניהול מפתחות.
+const agentAuthed = new WeakSet<object>();
+export const isAgentAuthed = (t: Teacher) => agentAuthed.has(t);
+
+// מפתח סוכן: בכותרת X-Key, או Authorization: Bearer rzf_...
+export function keyFromHeaders(h: Headers): string | null {
+  const direct = h.get("x-key");
+  if (direct) return direct.trim();
+  const auth = h.get("authorization");
+  const m = auth?.match(/^Bearer\s+(rzf_\S+)$/i);
+  return m ? m[1] : null;
+}
+
 export async function requireTeacher(): Promise<Teacher> {
   // cookies() קודם לכל גישה ל-DB: כך בזמן build הבקשה נעצרת מיד כדינמית ולא מתחילה אתחול DB.
   const jar = await cookies();
+  const key = keyFromHeaders(await headers());
+  if (key) {
+    const { teacherForKey } = await import("./agent-keys");
+    const fromKey = await teacherForKey(key);
+    if (!fromKey) throw new HttpError(401, "מפתח הסוכן לא תקין או שבוטל");
+    agentAuthed.add(fromKey);
+    return fromKey;
+  }
   const db = await getDb();
 
   const token = jar.get(SESSION_COOKIE)?.value;
@@ -46,6 +67,7 @@ export async function requireTeacher(): Promise<Teacher> {
 // אזור הניהול: רק מורה שסומנה כמנהלת בכניסה האחרונה.
 export async function requireAdmin(): Promise<Teacher> {
   const teacher = await requireTeacher();
+  if (isAgentAuthed(teacher)) throw new HttpError(403, "מפתח סוכן לא פותח את אזור הניהול");
   if (!teacher.isAdmin && process.env.DEV_LOGIN !== "1") throw new HttpError(403, "אין הרשאת ניהול");
   return teacher;
 }

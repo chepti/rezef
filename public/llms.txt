@@ -1,0 +1,16 @@
+# הרצף של חומר פתוח
+
+> כלי למורים לבניית רצף שיעורים: קבוצות, נושאים, שיעורים ופריטי תוכן (קישורים, תמונות, תבניות) עם תיוג שלב, רמה וזמן, מצב הצגה בכיתה ומעקב הגשות.
+
+## לסוכנים
+
+- [חוזה ה-API (JSON, ללא מפתח)](https://rezef.openstuff.co.il/api/agent?action=help): כל הפעולות, השדות, הערכים ודוגמאות.
+- [הנחיית מערכת מוכנה](https://rezef.openstuff.co.il/AGENT.md)
+- אימות: כותרת `X-Key: rzf_...` (או `Authorization: Bearer`, או `?key=`). המורה יוצרת מפתח ב-https://rezef.openstuff.co.il/agent
+- קריאה: `GET /api/agent?action=groups` ו-`GET /api/agent?action=state&group=...`
+- כתיבה: `POST /api/agent?action=ops` עם `{"ops":[...]}` (עד 50 פעולות, דיווח נפרד לכל אחת)
+- פנייה לפי מזהה או לפי שם: `{"match":"חלק מהשם"}`; בהתנגשות חוזרת רשימת מועמדים
+
+## למורים
+
+- [עזרה והדרכה](https://rezef.openstuff.co.il/help)

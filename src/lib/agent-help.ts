@@ -1,0 +1,63 @@
+import { CONTENT_TYPES } from "./unfurl";
+import { DURATIONS, LEVELS, MAX_OPS, PHASES } from "./agent-ops";
+
+// החוזה שסוכן מגלה לבד מ-GET /api/agent?action=help. ללא מפתח.
+export function helpDoc(origin: string) {
+  const api = `${origin}/api/agent`;
+  const itemFields = {
+    type: `סוג תוכן: ${CONTENT_TYPES.join(" | ")}`,
+    phase: `שלב בשיעור: ${PHASES.join(" | ")} (או null לניקוי)`,
+    duration: `זמן משוער: five=5 דק' | quarter=רבע שעה | half=חצי שעה | lesson=שיעור | double=שיעור כפול (או null)`,
+    level: `רמה: ${LEVELS.join(" | ")} (או null)`,
+    note: "הערה למורה, עד 2000 תווים",
+    assignment: "true = משימת הגשה לתלמידים",
+  };
+  return {
+    name: "הרצף של חומר פתוח — API לסוכנים",
+    about: "סוכן עובד בשם מורה אחת, עם אותן הרשאות שלה, במקביל אליה. כל מה שהסוכן עושה מופיע מיד באתר.",
+    auth: {
+      how: "מפתח סוכן בכותרת `X-Key: rzf_...` (או `Authorization: Bearer rzf_...`, או `?key=rzf_...`). בלי עוגיות.",
+      get_key: `${origin}/agent (המורה נכנסת, יוצרת מפתח, ומעתיקה; מוצג פעם אחת ואפשר לבטל בכל רגע)`,
+      public: ["?action=help"],
+    },
+    endpoints: {
+      help: `GET ${api}?action=help — המסמך הזה (ללא מפתח)`,
+      groups: `GET ${api}?action=groups — רשימת הקבוצות של המורה (id, name)`,
+      state: `GET ${api}?action=state&group=<id או חלק מהשם> — תמונת מצב קומפקטית: נושאים, שיעורים, פריטים עם מזהים. group אפשר להשמיט כשיש קבוצה אחת`,
+      ops: `POST ${api}?action=ops — גוף JSON: {"group":..., "stop_on_error":false, "ops":[...]} עד ${MAX_OPS} פעולות. כל פעולה מדווחת לחוד ב-results; כשל אחד לא עוצר את האחרות`,
+    },
+    addressing: {
+      by_id: "מזהה מספרי מ-state, למשל \"lesson\": 41",
+      by_name: "טקסט או {\"match\":\"חלק מהשם\"}: התאמה מדויקת קודמת, אחריה הכלה. בכמה התאמות חוזר {ok:false, code:\"ambiguous\", candidates:[{id,title,where}]} — חזרו עם מזהה",
+      item_note: "\"item\" הוא פריט בתוך שיעור (השמה), לא פריט במאגר. אם אותו שם מופיע בכמה שיעורים, הוסיפו \"lesson\" לצמצום",
+    },
+    ops: {
+      add_topic: { fields: { name: "שם הנושא" }, note: "נוצר גם שיעור ריק \"שיעור 1\"" },
+      rename_topic: { fields: { topic: "ref", name: "שם חדש" } },
+      add_lesson: { fields: { title: "כותרת", topic: "ref (ברירת מחדל: הנושא הנוכחי)", goals: "מטרות (אופציונלי)" } },
+      update_lesson: { fields: { lesson: "ref", topic_of_lesson: "ref לנושא, לצמצום כשכמה שיעורים באותו שם", title: "", goals: "", recap: "", move_to_topic: "ref", index: "מיקום בנושא" } },
+      delete_lesson: { fields: { lesson: "ref" }, note: "הפריטים נשארים אצל המורה ב\"שלי\"; הגשות תלמידים לשיעור נמחקות. לא למחוק בלי בקשה מפורשת" },
+      open_lesson: { fields: { lesson: "ref", open: "true/false — פתיחת השיעור לתלמידים" } },
+      add_links: { fields: { lesson: "ref", urls: "מערך כתובות (עד 30)", index: "מיקום (אופציונלי)", ...itemFields }, note: "השדות של הפריט חלים על כל הפריטים שנוצרו בפעולה" },
+      add_image: { fields: { lesson: "ref", data_url: "data:image/png|jpeg|webp|gif;base64,... עד 3MB", name: "שם", index: "", ...itemFields } },
+      update_item: { fields: { item: "ref", lesson: "ref (לצמצום)", title: "כותרת חדשה", ...itemFields } },
+      move_item: { fields: { item: "ref", lesson: "ref מקור (לצמצום)", to_lesson: "ref יעד", index: "מיקום (ברירת מחדל: סוף)" } },
+      delete_item: { fields: { item: "ref", lesson: "ref (לצמצום)" }, note: "מסיר מהשיעור; הפריט נשאר אצל המורה" },
+      add_general_links: { fields: { urls: "מערך כתובות", topic: "ref (אופציונלי)" }, note: "קישורים כלליים שלא שייכים לשיעור מסוים" },
+    },
+    results: {
+      shape: "{ok:true, results:[{i, op, ok, ...מזהים שנוצרו}], summary:{ok, failed}}",
+      failure: "{i, op, ok:false, code, error, candidates?}. codes: invalid | unknown_op | not_found | ambiguous | missing | rejected | server_error | skipped",
+    },
+    examples: {
+      state: `curl -H "X-Key: rzf_..." "${api}?action=state"`,
+      ops: `curl -X POST -H "X-Key: rzf_..." -H "Content-Type: application/json" "${api}?action=ops" -d '{"ops":[{"op":"add_topic","name":"שברים"},{"op":"add_lesson","title":"שבר כחלק משלם","topic":"שברים"},{"op":"add_links","lesson":"שבר כחלק משלם","urls":["https://example.com/video"],"type":"סרטון","phase":"הקניה","duration":"quarter"}]}'`,
+      tag_existing: `{"ops":[{"op":"update_item","item":{"match":"סרטון פתיחה"},"phase":"הקניה","duration":"five","note":"להקרין בפתיחה"}]}`,
+    },
+    tips: [
+      "התחילו ב-state כדי לראות מה כבר קיים, ואל תיצרו כפילויות.",
+      "אחרי כתיבה, בדקו את results. פעולה שנכשלה לא השפיעה על האחרות.",
+      "הקבוצה והשיעורים שייכים למורה; הסוכן לא יכול לגשת למורים אחרים, לניהול או ליצירת מפתחות.",
+    ],
+  };
+}

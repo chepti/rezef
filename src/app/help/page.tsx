@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Bot, ClipboardCheck, Compass, FolderPlus, Layers, MonitorPlay, Send, Share2, Sparkles, UsersRound, Wand2 } from "lucide-react";
 import HelpActions from "@/components/HelpActions";
+import { AGENT_SYSTEM_PROMPT } from "@/lib/agent-prompt";
 
 export const metadata: Metadata = {
   title: "עזרה והדרכה | הרצף של חומר פתוח",
@@ -79,11 +80,6 @@ const TOC = [
   ["publish", "פרסום לחומר פתוח"],
   ["faq", "שאלות נפוצות"],
 ] as const;
-
-const AGENT_PROMPT = `אני מורה ואני בונה רצף שיעורים באתר https://rezef.openstuff.co.il (הרצף של חומר פתוח).
-אני מחובר/ת לאתר בלשונית הדפדפן הפתוחה. אל תתחבר/י בשמי ואל תזין סיסמאות.
-המשימה: [למשל: להעלות לשיעור "קשרים כימיים" את כל הקישורים והתמונות שבתיקייה C:\\...\\כימיה, לתת לכל פריט סוג, שלב (הקניה / תרגול / הערכה) והערכת משך, ולכתוב בהערה איך משתמשים בו].
-עבדי דרך הדפדפן שלי, אחרי שבדקת את מבנה הלוח הקיים. אל תמחקי כלום בלי לשאול אותי.`;
 
 export default function HelpPage() {
   return (
@@ -234,18 +230,27 @@ export default function HelpPage() {
 
           <Section id="agent" icon={<Bot size={20} strokeWidth={2} />} title="עובדים עם סוכן (בוט) במקביל">
             <p>
-              סוכן בינה מלאכותית יכול לעבוד על הלוח לצידכם, באותו חלון דפדפן שבו אתם מחוברים: להוסיף שיעורים וקישורים, להעלות תמונות מתיקייה במחשב, לתייג כל פריט בסוג, שלב ומשך, ולכתוב הערות &quot;איך משתמשים בזה&quot;. אתם ממשיכים לעבוד בינתיים, ומרעננים את הלוח כדי לראות את התוצאות.
+              סוכן בינה מלאכותית יכול לעבוד על הלוח לצידכם: להוסיף נושאים, שיעורים וקישורים, להעלות תמונות, לתייג כל פריט בסוג, שלב ומשך, ולכתוב הערות &quot;איך משתמשים בזה&quot;. אתם ממשיכים לעבוד בינתיים, ומרעננים את הלוח כדי לראות את התוצאות.
             </p>
+            <ol className="list-decimal space-y-1 ps-6">
+              <li>
+                נכנסים ל<Link href="/agent" className="font-bold text-blue-dark underline">חיבור סוכן</Link> (בתפריט הפרופיל) ויוצרים מפתח. הוא מוצג פעם אחת, ואפשר לבטל אותו בכל רגע.
+              </li>
+              <li>מעתיקים את ההנחיה המוכנה, מדביקים אותה אצל הסוכן יחד עם המפתח, וכותבים לו את המשימה.</li>
+              <li>הסוכן קורא את הלוח הקיים וכותב אליו בפעולות מרוכזות. כל פעולה מדווחת בנפרד, ואם שם לא חד-משמעי הוא מקבל רשימת מועמדים ולא מנחש.</li>
+            </ol>
             <ul className="list-disc space-y-1 ps-6">
-              <li>הסוכן משתמש בחיבור שלכם ובשמכם. הוא לא מתחבר בעצמו ולא מקבל סיסמה.</li>
+              <li>הסוכן עובד בשמכם ובהרשאות שלכם בלבד. הוא לא נכנס לאזור הניהול ולא יוצר מפתחות.</li>
               <li>אפשר לתת לו תיקייה (למשל קובץ עם רשימת קישורים או תמונות) ולבקש לארגן אותה בשיעורים.</li>
               <li>כדאי לבקש ממנו לא למחוק בלי לשאול.</li>
             </ul>
             <p className="font-bold">הנחיה להעתקה:</p>
             <pre dir="rtl" className="overflow-x-auto whitespace-pre-wrap rounded-2xl bg-page p-4 text-sm leading-relaxed">
-              {AGENT_PROMPT}
+              {AGENT_SYSTEM_PROMPT}
             </pre>
-            <Tip>היום הסוכן עובד דרך הדפדפן (למשל Claude בכרום). ממשק ייעודי לסוכנים, עם מפתח גישה, עדיין לא קיים.</Tip>
+            <Tip>
+              הסוכן מגלה לבד את כל הפעולות מהכתובת <span dir="ltr">/api/agent?action=help</span>. אין צורך להסביר לו את המבנה.
+            </Tip>
           </Section>
 
           <Section id="present" icon={<MonitorPlay size={20} strokeWidth={2} />} title="מצב הצגה בכיתה">

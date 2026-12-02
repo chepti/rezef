@@ -380,3 +380,21 @@ export const relevanceFlags = pgTable(
   },
   (t) => [uniqueIndex("relevance_flags_unique_idx").on(t.teacherId, t.postId, t.stems)],
 );
+// מפתחות גישה לסוכנים (בוטים): כל מפתח פועל בשם מורה אחת, בלי כניסה עם סיסמה. נשמר רק גיבוב, והמפתח המלא מוצג פעם אחת.
+export const agentKeys = pgTable(
+  "agent_keys",
+  {
+    id: serial("id").primaryKey(),
+    teacherId: integer("teacher_id")
+      .notNull()
+      .references(() => teachers.id, { onDelete: "cascade" }),
+    label: text("label").notNull().default(""),
+    keyHash: text("key_hash").notNull(),
+    // תחילת המפתח, כדי שאפשר יהיה לזהות אותו ברשימה.
+    prefix: text("prefix").notNull(),
+    lastUsedAt: timestamp("last_used_at"),
+    revokedAt: timestamp("revoked_at"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => [uniqueIndex("agent_keys_hash_idx").on(t.keyHash)],
+);

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { GraduationCap, LayoutGrid, LogIn, LogOut, Settings } from "lucide-react";
+import { Bot, GraduationCap, LayoutGrid, LogIn, LogOut, Settings } from "lucide-react";
 
 type Who =
   | { kind: "loading" }
@@ -98,6 +98,11 @@ export default function HeaderAuth() {
           ) : (
             <Link role="menuitem" href="/s" className="flex items-center gap-2.5 px-4 py-2 text-sm hover:bg-blue-soft" onClick={() => setOpen(false)}>
               <LayoutGrid size={16} strokeWidth={2} /> הקבוצות שלי
+            </Link>
+          )}
+          {who.kind === "teacher" && (
+            <Link role="menuitem" href="/agent" className="flex items-center gap-2.5 px-4 py-2 text-sm hover:bg-blue-soft" onClick={() => setOpen(false)}>
+              <Bot size={16} strokeWidth={2} /> חיבור סוכן
             </Link>
           )}
           {who.kind === "teacher" && who.isAdmin && (
