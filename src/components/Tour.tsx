@@ -28,7 +28,8 @@ export function tourSeen(id: string): boolean {
 
 // הכרטיס של הסיור נושא aria-label עם כותרת השלב, שעלולה להתאים לסלקטור: מדלגים עליו.
 function findTarget(sel: string): Element | null {
-  return Array.from(document.querySelectorAll(sel)).find((e) => !e.closest("[data-tour-overlay]")) ?? null;
+  // רק אלמנט גלוי (ל-display:none אין מלבן), כדי שכפתור שקיים רק בדסקטופ או רק בטלפון לא יתפוס את השלב.
+  return Array.from(document.querySelectorAll(sel)).find((e) => !e.closest("[data-tour-overlay]") && e.getClientRects().length > 0) ?? null;
 }
 
 type Rect = { top: number; left: number; width: number; height: number };

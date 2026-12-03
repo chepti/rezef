@@ -127,6 +127,25 @@ textarea {
 body {
   overflow-x: clip;
 }
+html {
+  overflow-x: clip;
+}
+/* כפתורי אייקון בטלפון: שטח לחיצה נוח לאצבע (לפחות 36 פיקסלים) */
+@media (max-width: 767px) {
+  .btn-icon {
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
+/* במסך מגע אין ריחוף: הטולטיפים רק מרחיבים את הדף ולא נראים. */
+@media (hover: none) {
+  [data-tip]::after {
+    display: none;
+  }
+}
 /* לכפתור שיושב בקצה השמאלי: הטולטיפ נפתח ימינה מהקצה, כדי שלא ייחתך. */
 [data-tip-edge="left"]::after {
   left: 0;

@@ -199,7 +199,8 @@ export default function LessonMode({
   const items = useMemo(() => (showBackground ? lesson.items : lesson.items.filter((li) => li.phase !== "רקע")), [lesson.items, showBackground]);
   // ‎-1 הוא שקופית הפתיחה, ו-items.length הוא מסך הסיכום.
   const [idx, setIdx] = useState(-1);
-  const [railOpen, setRailOpen] = useState(true);
+  // בטלפון הסרגל סגור בהתחלה (אחרת הוא תופס את רוב המסך) ונפתח מעל התוכן.
+  const [railOpen, setRailOpen] = useState(() => typeof window === "undefined" || window.innerWidth >= 768);
   // זום לפריט הנוכחי (מתאפס במעבר), הסתרת כל הבקרים הצפים, והסתרת טיימר הפריט.
   const [zoom, setZoom] = useState(1);
   const [hidden, setHidden] = useState(false);
@@ -456,7 +457,7 @@ export default function LessonMode({
           <NotesBlock title="מה נלמד היום" addLabel="הוספת מה נלמד היום" value={goals} onSave={(t) => saveNotes("goals", t)} large />
         </div>
         {items.length > 0 && (
-          <ol className={`flex max-w-2xl flex-col gap-1.5 text-start ${lines(goals).length ? "text-sm text-muted" : "mt-2 text-lg"}`}>
+          <ol className={`flex w-full min-w-0 max-w-2xl flex-col gap-1.5 text-start ${lines(goals).length ? "text-sm text-muted" : "mt-2 text-lg"}`}>
             {items.slice(0, 7).map((li, i) => (
               <li key={li.id} className="flex items-baseline gap-3">
                 <span className="w-6 shrink-0 text-end text-muted tabular-nums">{i + 1}</span>
@@ -543,8 +544,9 @@ export default function LessonMode({
     <div className="fixed inset-0 z-[120] flex bg-page" role="dialog" aria-label={`מצב שיעור: ${lesson.title}`}>
       <Tour id="lesson-mode" steps={LESSON_MODE_TOUR} delay={700} />
       {/* סרגל נשלף: פריטי השיעור לפי הסדר */}
+      {railOpen && <button type="button" className="fixed inset-0 z-[35] bg-black/30 md:hidden" aria-label="סגירת הסרגל" onClick={() => setRailOpen(false)} />}
       {railOpen && (
-        <aside className="flex w-64 shrink-0 flex-col border-e border-line bg-white">
+        <aside className="flex w-64 max-w-[85vw] shrink-0 flex-col border-e border-line bg-white max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-40 max-md:shadow-2xl">
           <div className="flex items-center gap-2 p-3 pb-2">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white" style={{ background: color }}>
               {number}
@@ -707,7 +709,7 @@ export default function LessonMode({
 
         {/* אשכול ימני עליון: סרגל, שעון השיעור ומונה */}
         {!hidden && (
-          <div className="absolute right-3 top-3 z-30 flex items-center gap-2">
+          <div className="absolute right-3 top-[3.9rem] z-30 flex items-center gap-2 md:top-3">
             {!railOpen && (
               <button className={`${FLOAT} btn-icon !p-2.5`} data-tip="פריטי השיעור" data-tip-pos="below" data-tip-edge="right" aria-label="הצגת הסרגל" onClick={() => setRailOpen(true)}>
                 <PanelRightOpen size={18} strokeWidth={2} />
@@ -727,7 +729,13 @@ export default function LessonMode({
         )}
 
         {/* אשכול שמאלי עליון: פרטים, כלים, זום, מסך מלא, סיום והסתרה */}
-        <div className="absolute left-3 top-3 z-30 flex items-center gap-2">
+        {/* בטלפון כפתור הסיום יושב לבדו בפינה, מחוץ לשורת הכלים הנגללת, כדי שתמיד יהיה זמין */}
+        {!hidden && (
+          <button className={`${FLOAT} btn-icon absolute left-3 top-3 z-30 !p-2.5 md:hidden`} aria-label="סיום מצב שיעור" onClick={onClose}>
+            <X size={18} strokeWidth={2} />
+          </button>
+        )}
+        <div className="no-scrollbar absolute left-3 top-3 z-30 flex max-w-[calc(100%-1.5rem)] items-center gap-2 max-md:left-[3.6rem] max-md:max-w-[calc(100%-4.5rem)] max-md:overflow-x-auto">
           {!hidden && (
             <>
               {canDetails && (
@@ -748,7 +756,7 @@ export default function LessonMode({
                 </div>
               )}
               <ToolButtons open={toolState.open} onToggle={toolState.toggle} drawing={drawing} onDraw={() => setDrawing((v) => !v)} onBlackout={() => setDark(true)} />
-              <div className={`${FLOAT} flex items-center p-1`} role="group" aria-label="זום">
+              <div className={`${FLOAT} flex items-center p-1 max-md:hidden`} role="group" aria-label="זום">
                 <button className="btn-icon !p-2 disabled:opacity-30" data-tip="הקטנה" data-tip-pos="below" aria-label="הקטנת התוכן" disabled={zoom <= ZOOMS[0]} onClick={() => setZoom((z) => stepZoom(z, -1))}>
                   <ZoomOut size={18} strokeWidth={2} />
                 </button>
@@ -765,7 +773,7 @@ export default function LessonMode({
                   <ZoomIn size={18} strokeWidth={2} />
                 </button>
               </div>
-              <div className={`${FLOAT} flex items-center gap-0.5 p-1`}>
+              <div className={`${FLOAT} flex items-center gap-0.5 p-1 max-md:hidden`}>
                 <button className="btn-icon !p-2" data-tip="סיור קצר בכפתורים" data-tip-pos="below" aria-label="סיור קצר בכפתורים" onClick={() => startTour("lesson-mode")}>
                   <CircleHelp size={18} strokeWidth={2} />
                 </button>

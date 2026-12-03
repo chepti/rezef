@@ -497,11 +497,11 @@ export default function StudentGroup({ groupId }: { groupId: number }) {
       {/* כותרת בצבע הנושא של השיעור הנבחר */}
       <header className="text-white transition-colors duration-300" style={{ background: color }}>
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-4 px-5 py-6">
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">
             <p className="text-sm opacity-90">
               {[view.group.subjectName, view.viewer.kind === "student" ? `שלום, ${view.viewer.nickname}` : null].filter(Boolean).join(" · ")}
             </p>
-            <h1 className="truncate text-3xl font-extrabold sm:text-4xl">{view.group.name}</h1>
+            <h1 className="text-2xl font-extrabold leading-tight sm:truncate sm:text-4xl">{view.group.name}</h1>
           </div>
           {allTasks.length > 0 && (
             <div className="flex items-center gap-3">

@@ -983,7 +983,7 @@ function LessonColumn({
 const FLY_SHIFT = [0, 12, -6, 16, 4, -10, 8];
 const FLY_TILT = [-1.4, 1, -0.6, 1.8, -1.8, 0.6, 1.2];
 
-function Butterfly({ card, rank, onPreview }: { card: WhCard; rank: number; onPreview?: () => void }) {
+function Butterfly({ card, rank, onPreview, onAdd }: { card: WhCard; rank: number; onPreview?: () => void; onAdd?: () => void }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: card.key, data: { card } });
   const type = typeOf({ kind: card.kind === "os" ? "openstuff" : card.kind === "peer" ? card.itemKind : "link", contentType: card.contentType });
   const TypeIcon = TYPE_ICON[type] ?? FileGeneric;
@@ -994,7 +994,7 @@ function Butterfly({ card, rank, onPreview }: { card: WhCard; rank: number; onPr
       ref={setNodeRef}
       {...attributes}
       {...listeners}
-      className={`fly group/fly relative w-[10.5rem] shrink-0 cursor-grab touch-none ${isDragging ? "!opacity-30" : ""}`}
+      className={`fly group/fly relative w-[10.5rem] shrink-0 cursor-grab ${isDragging ? "!opacity-30" : ""}`}
       style={
         {
           "--fly-y": `${FLY_SHIFT[rank % FLY_SHIFT.length]}px`,
@@ -1036,8 +1036,22 @@ function Butterfly({ card, rank, onPreview }: { card: WhCard; rank: number; onPr
           <TypeIcon size={18} strokeWidth={2} />
         </span>
       </span>
+      {onAdd && (
+        // במסך מגע אין גרירה נוחה למרחק רב: כפתור שמוסיף לשיעור הפעיל. בעכבר הוא מופיע בריחוף.
+        <span className="absolute bottom-1.5 end-1.5 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:transition [@media(hover:hover)]:focus-within:opacity-100 [@media(hover:hover)]:group-hover/fly:opacity-100">
+          <button
+            type="button"
+            className="flex h-9 items-center gap-1 rounded-full bg-blue px-3 text-xs font-bold text-white shadow hover:bg-blue-dark"
+            aria-label={`הוספת ${card.title} לשיעור הפעיל`}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={onAdd}
+          >
+            <Plus size={14} strokeWidth={2.5} /> לשיעור
+          </button>
+        </span>
+      )}
       {onPreview && (
-        <span className="absolute top-1.5 end-1.5 opacity-0 transition focus-within:opacity-100 group-hover/fly:opacity-100">
+        <span className="absolute top-1.5 end-1.5 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:transition [@media(hover:hover)]:focus-within:opacity-100 [@media(hover:hover)]:group-hover/fly:opacity-100">
         <button
           type="button"
           className="flex h-7 w-7 items-center justify-center rounded-full bg-white/90 text-ink shadow hover:bg-white hover:text-blue-dark"
@@ -1164,6 +1178,7 @@ function Warehouse({
   autoKey,
   topicName,
   onItemsChanged,
+  onAddToLesson,
 }: {
   groupId: number;
   usedUrls: Set<string>;
@@ -1172,6 +1187,7 @@ function Warehouse({
   autoKey: number | null;
   topicName: string;
   onItemsChanged: () => void;
+  onAddToLesson: (card: WhCard) => void;
 }) {
   const [tab, setTab] = useState<"os" | "mine">("os");
   const [manualQ, setManualQ] = useState("");
@@ -1466,6 +1482,7 @@ function Warehouse({
                           card={c}
                           rank={rank++}
                           onPreview={c.kind === "os" ? () => setPreview({ postId: c.postId, title: c.title }) : undefined}
+                          onAdd={() => onAddToLesson(c)}
                         />
                       ))}
                     </div>
@@ -1514,7 +1531,7 @@ function Warehouse({
           <>
             <div className="flex flex-wrap gap-x-5 gap-y-7 px-3 pt-4 pb-2">
               {mineFresh.map((c, i) => (
-                <Butterfly key={c.key} card={c} rank={i} />
+                <Butterfly key={c.key} card={c} rank={i} onAdd={() => onAddToLesson(c)} />
               ))}
             </div>
             {mineFresh.length === 0 && (
@@ -1709,6 +1726,11 @@ export default function Board({ groupId }: { groupId: number }) {
   const draggedCard = useRef<WhCard | null>(null);
   const enterTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!error) return;
+    const t = setTimeout(() => setError(""), 7000);
+    return () => clearTimeout(t);
+  }, [error]);
   // עכבר: גרירה אחרי 6 פיקסלים. מגע: לחיצה ארוכה, כדי שגלילה באצבע לא תהפוך לגרירה.
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
@@ -1848,6 +1870,27 @@ export default function Board({ groupId }: { groupId: number }) {
 
   const currentTopicId = data?.sequence.currentTopicId ?? null;
   const visibleLessons = data ? data.lessons.filter((l) => l.topicId === currentTopicId) : [];
+
+  // הוספה בהקשה (במקום גרירה, במיוחד במובייל): הפריט נכנס לסוף השיעור הפעיל, או לראשון בנושא.
+  async function addCardToActiveLesson(card: WhCard) {
+    const lesson = visibleLessons.find((l) => l.id === activeLesson) ?? visibleLessons[0];
+    if (!lesson) return setError("קודם מוסיפים שיעור לנושא");
+    setBusy(true);
+    try {
+      if (card.kind === "os") await api(`/api/lessons/${lesson.id}/links`, "POST", { urls: [card.url] });
+      else if (card.kind === "peer") await api("/api/items/copy", "POST", { sourceItemId: card.itemId, lessonId: lesson.id });
+      else await api(`/api/lessons/${lesson.id}/items`, "POST", { itemId: card.itemId });
+      setActiveLesson(lesson.id);
+      setNotice(`נוסף לשיעור "${lesson.title}"`);
+      setTimeout(() => setNotice(""), 3500);
+      await load();
+      bumpWarehouse();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "ההוספה נכשלה");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   function locate(overId: string): { lessonId: number; index: number } | null {
     if (!data) return null;
@@ -2270,11 +2313,16 @@ export default function Board({ groupId }: { groupId: number }) {
         </div>
       </div>
 
-      {error && <p className="mx-auto max-w-[110rem] text-coral mb-3">{error}</p>}
-      {notice && (
-        <p className="mx-auto max-w-[110rem] mb-3 rounded-full bg-blue-soft px-4 py-2 text-sm text-blue-dark" role="status">
-          {notice}
-        </p>
+      {/* הודעות צפות בתחתית המסך: בלוח ארוך (ובמובייל) הודעה בראש הדף לא נראית */}
+      {(error || notice) && (
+        <div className="pointer-events-none fixed inset-x-4 bottom-16 z-50 flex justify-center">
+          <p
+            className={`pointer-events-auto max-w-md rounded-full px-5 py-2.5 text-sm font-medium shadow-lg ${error ? "bg-coral text-white" : "bg-ink text-white"}`}
+            role={error ? "alert" : "status"}
+          >
+            {error || notice}
+          </p>
+        </div>
       )}
 
       {manageOpen && (
@@ -2569,6 +2617,7 @@ export default function Board({ groupId }: { groupId: number }) {
           autoKey={activeLesson}
           topicName={topicName}
           onItemsChanged={bumpWarehouse}
+          onAddToLesson={addCardToActiveLesson}
         />
 
         <DragOverlay dropAnimation={null}>

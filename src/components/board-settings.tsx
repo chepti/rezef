@@ -218,8 +218,8 @@ export default function GroupSettings({
   }
 
   return (
-    <div className="mx-auto mb-5 grid max-w-[110rem] gap-5 rounded-3xl border border-line bg-white p-5 lg:grid-cols-[2fr_1fr]">
-      <form onSubmit={save} className="grid gap-3 md:grid-cols-2">
+    <div className="mx-auto mb-5 grid max-w-[110rem] grid-cols-[minmax(0,1fr)] gap-5 rounded-3xl border border-line bg-white p-4 sm:p-5 lg:grid-cols-[2fr_1fr]">
+      <form onSubmit={save} className="grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-2">
         <input className="field md:col-span-2" value={name} onChange={(e) => setName(e.target.value)} aria-label="שם הקבוצה" />
         <select className="field" value={className} onChange={(e) => setClassName(e.target.value)} aria-label="כיתה">
           <option value="">כיתה</option>
