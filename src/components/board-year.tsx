@@ -56,6 +56,19 @@ export default function YearTimeline({
   const total = dayDiff(cal.start, cal.end) + 1;
   const today = todayIso();
 
+  // רוחב השם של כל חג: עד המרחק מהחג הסמוך אליו, כדי שהשמות לא יתנגשו (וייפרדו לשתי שורות כשצריך).
+  const holidayLabels = useMemo(() => {
+    const hs = cal.marks.filter((m) => m.kind === "holiday").sort((a, b) => (a.date < b.date ? -1 : 1));
+    return hs.map((m, i) => {
+      const gaps = [i > 0 ? dayDiff(hs[i - 1].date, m.date) : Infinity, i < hs.length - 1 ? dayDiff(m.date, hs[i + 1].date) : Infinity];
+      const gap = Math.min(...gaps, 14);
+      // חג צפוף ליד שכנו: השם נדחף קצת הצידה, הרחק מהשכן (התאריכים רצים משמאל לימין בציר, לכן שכן קודם נמצא מימין).
+      const nearPrev = gaps[0] <= gaps[1];
+      const shift = gap < 8 ? (nearPrev ? 20 : 80) : 50;
+      return { date: m.date, name: m.name, width: `${(gap / total) * 100}%`, shift };
+    });
+  }, [cal, total]);
+
   const [open, setOpen] = useState(false);
   const [events, setEvents] = useState<YEvent[]>([]);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -261,7 +274,7 @@ export default function YearTimeline({
 
         {/* הציר עצמו: חגים וחופשות, ואירועים. לחיצה בכל מקום עליו נועצת אירוע בתאריך הזה */}
         <div
-          className="relative h-[4.9rem] cursor-copy"
+          className="relative h-[3.5rem] cursor-copy"
           onClick={(e) => openForm(dayFromX(e.clientX))}
           title="לחצו על הציר כדי לנעוץ אירוע בתאריך הזה"
         >
@@ -271,23 +284,21 @@ export default function YearTimeline({
               <span className="sr-only">{b.name}</span>
             </span>
           ))}
-          {cal.marks.map((m) => {
-            // רק לחגים יש שם גלוי (בארבע גבהים לסירוגין כדי שלא יתנגשו); ימי זיכרון מציגים שם בריחוף.
-            const labelIndex = cal.marks.filter((x) => x.kind === "holiday").findIndex((x) => x === m);
-            return (
-              <span key={m.date + m.name} className="pointer-events-none absolute top-0 translate-x-1/2" style={{ right: right(m.date) }}>
-                <span className={`mx-auto mt-[0.45rem] block h-3 w-3 rounded-full ${m.kind === "memorial" ? "border border-ink/40 bg-white" : "bg-ink/45"}`} />
-                {labelIndex >= 0 && (
-                  <span
-                    className="absolute start-1/2 -translate-x-1/2 whitespace-nowrap text-[0.6rem] leading-none text-ink/70 rtl:translate-x-1/2"
-                    style={{ top: 28 + (labelIndex % 4) * 11 }}
-                  >
-                    {m.name}
-                  </span>
-                )}
-              </span>
-            );
-          })}
+          {cal.marks.map((m) => (
+            <span key={m.date + m.name} className="pointer-events-none absolute top-0 translate-x-1/2" style={{ right: right(m.date) }}>
+              <span className={`mx-auto mt-[0.45rem] block h-3 w-3 rounded-full ${m.kind === "memorial" ? "border border-ink/40 bg-white" : "bg-ink/45"}`} />
+            </span>
+          ))}
+          {/* שמות החגים: צמודים לקו, בגובה אחד. כשצפוף, השם יורד לשתי שורות לפי המרחק מהחג הסמוך. ימי זיכרון מציגים שם בריחוף. */}
+          {holidayLabels.map((h) => (
+            <span
+              key={`lbl-${h.date}${h.name}`}
+              className="pointer-events-none absolute top-[1.4rem] min-w-[1.3rem] text-center text-[0.56rem] leading-[0.7rem] text-ink/70"
+              style={{ right: right(h.date), width: h.width, transform: `translateX(${h.shift}%)` }}
+            >
+              {h.name}
+            </span>
+          ))}
           {/* שמות וגבולות לריחוף: שכבה שמקבלת עכבר מעל הנקודות */}
           {cal.marks.map((m) => (
             <span
@@ -326,7 +337,7 @@ export default function YearTimeline({
                 const r = rangeOf(t);
                 if (!r) return null;
                 return (
-                  <div key={t.id} className="group/bar absolute inset-y-1 rounded-full hover:z-20" style={{ right: right(r.s), width: span(r.s, r.e), background: `color-mix(in srgb, ${t.color} 30%, white)`, boxShadow: `inset 0 0 0 1.5px ${t.color}` }}>
+                  <div key={t.id} className="group/bar absolute inset-y-1 rounded-full hover:z-20" style={{ right: right(r.s), width: span(r.s, r.e), background: `color-mix(in srgb, ${t.color} 45%, white)` }}>
                     <span
                       className="absolute inset-0 flex cursor-grab items-center overflow-hidden px-3 text-[0.68rem] font-bold text-ink/80 active:cursor-grabbing"
                       onPointerDown={(e) => begin(e, { id: t.id, mode: "move", start: r.s, end: r.e, offset: dayDiff(r.s, dayFromX(e.clientX)) })}
@@ -423,7 +434,7 @@ export default function YearTimeline({
       {form && (
         <div
           className="absolute z-40 w-[19rem] max-w-[calc(100%-1rem)] rounded-2xl border border-line bg-white p-3 shadow-xl"
-          style={{ top: "6.6rem", left: form.left }}
+          style={{ top: "5.2rem", left: form.left }}
           role="dialog"
           aria-label="אירוע חדש"
         >
