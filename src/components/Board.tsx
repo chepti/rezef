@@ -9,7 +9,8 @@ import {
   type DragOverEvent,
   DragOverlay,
   type DragStartEvent,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   pointerWithin,
   useDndMonitor,
   useDraggable,
@@ -838,7 +839,7 @@ function LessonColumn({
           onAddUrls(urls);
         }
       }}
-      className={`w-[20rem] shrink-0 rounded-3xl border-2 p-3.5 flex flex-col gap-2.5 transition-all ${
+      className={`w-[min(20rem,calc(100vw-4.5rem))] shrink-0 rounded-3xl border-2 p-3.5 flex flex-col gap-2.5 transition-all ${
         dropTarget
           ? "border-blue bg-blue-soft shadow-lg ring-4 ring-blue/20"
           : active
@@ -1355,8 +1356,8 @@ function Warehouse({
   let rank = 0;
 
   return (
-    <section id="warehouse" className="mx-auto mt-8 flex max-w-[110rem] items-start gap-6 rounded-3xl border border-line bg-white/70 p-5 shadow-sm">
-      <div className="sticky top-4 flex w-60 shrink-0 flex-col gap-2">
+    <section id="warehouse" className="mx-auto mt-8 flex max-w-[110rem] flex-col gap-4 rounded-3xl border border-line bg-white/70 p-4 shadow-sm md:flex-row md:items-start md:gap-6 md:p-5">
+      <div className="flex w-full flex-col gap-2 md:sticky md:top-4 md:w-60 md:shrink-0">
         <h2 className="text-lg font-extrabold" data-tip="גוררים פריט מכאן אל שיעור. הפופולריים ביותר מוצגים ראשונים">
           מהמאגר
         </h2>
@@ -1458,7 +1459,7 @@ function Warehouse({
                 s.cards.length > 0 && (
                   <div key={i}>
                     {s.label && <p className="px-3 pt-4 text-sm font-medium text-muted">{s.label}</p>}
-                    <div className="flex flex-wrap gap-x-5 gap-y-7 px-3 pt-4 pb-2">
+                    <div className="flex flex-wrap justify-center gap-x-3 gap-y-6 px-1 pt-4 pb-2 sm:justify-start sm:gap-x-5 sm:gap-y-7 sm:px-3">
                       {s.cards.map((c) => (
                         <Butterfly
                           key={c.key}
@@ -1639,7 +1640,7 @@ function CrossSection({
   return (
     <section
       ref={setNodeRef}
-      className={`sticky top-4 shrink-0 self-start rounded-3xl border p-3.5 transition-all max-h-[calc(100vh-2rem)] overflow-y-auto no-scrollbar ${open ? "w-[19rem]" : "w-auto"} ${
+      className={`w-full rounded-3xl border p-3.5 transition-all lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:shrink-0 lg:self-start lg:overflow-y-auto no-scrollbar ${open ? "lg:w-[19rem]" : "lg:w-auto"} ${
         isOver ? "border-blue bg-blue-soft ring-4 ring-blue/20" : dragging ? "border-blue/50 border-dashed bg-white/70" : "border-line bg-white/60"
       }`}
     >
@@ -1708,7 +1709,11 @@ export default function Board({ groupId }: { groupId: number }) {
   const draggedCard = useRef<WhCard | null>(null);
   const enterTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+  // עכבר: גרירה אחרי 6 פיקסלים. מגע: לחיצה ארוכה, כדי שגלילה באצבע לא תהפוך לגרירה.
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 8 } }),
+  );
 
   // גרירת שיעור רואה רק שיעורים ונושאים; גרירת פריט רואה רק שיעורים (כיעד), פריטים ואזור הרוחביים.
   // אזורים גדולים (הרוחביים, פסי הנושאים) נקבעים לפי מיקום העכבר ולא לפי קרבת פינות, אחרת הם אף פעם לא "מנצחים".
@@ -2204,6 +2209,12 @@ export default function Board({ groupId }: { groupId: number }) {
   const autoQuery = /^שיעור\s*\d*$/.test(activeTitle) ? "" : activeTitle;
   const presentLesson = presenting != null ? (data.lessons.find((l) => l.id === presenting) ?? null) : null;
   // שם ברירת מחדל של נושא ("נושא 2") לא עוזר לחיפוש.
+  // תגיות לפוסט שנשלח מהרצף: תגיות הקבוצה, ובנוסף שם הנושא ושם השיעור (בלי שמות ברירת מחדל כמו "שיעור 3").
+  const publishTags = (lesson: Lesson | undefined): string[] => {
+    const topic = lesson ? data.topics.find((t) => t.id === lesson.topicId)?.name : undefined;
+    const extra = [topic, lesson?.title].map((x) => x?.trim() ?? "").filter((x) => x && !/^(נושא|שיעור)s*d*$/.test(x));
+    return [...new Set([...group.tags, ...extra])];
+  };
   const rawTopic = data.topics.find((t) => t.id === currentTopicId)?.name?.trim() ?? "";
   const topicName = /^נושא\s*\d*$/.test(rawTopic) ? "" : rawTopic;
   const usedUrls = new Set([...data.lessons.flatMap((l) => l.items.map((x) => x.item.url)), ...data.crossItems.map((c) => c.item.url)]);
@@ -2303,7 +2314,11 @@ export default function Board({ groupId }: { groupId: number }) {
         <PublishDialog
           item={publishFor.item}
           note={publishFor.note}
-          context={{ className: group.className, subjectName: group.subjectName, tags: group.tags }}
+          context={{
+            className: group.className,
+            subjectName: group.subjectName,
+            tags: publishTags(data.lessons.find((l) => l.id === publishFor.lessonId)),
+          }}
           terms={terms}
           onClose={() => setPublishFor(null)}
           onDone={() => {
@@ -2366,7 +2381,7 @@ export default function Board({ groupId }: { groupId: number }) {
       {publishLessonFor && (
         <PublishLessonDialog
           lesson={publishLessonFor}
-          context={{ className: group.className, subjectName: group.subjectName, tags: group.tags }}
+          context={{ className: group.className, subjectName: group.subjectName, tags: publishTags(publishLessonFor) }}
           terms={terms}
           onClose={() => {
             setPublishLessonFor(null);
@@ -2429,7 +2444,7 @@ export default function Board({ groupId }: { groupId: number }) {
         onDragEnd={onDragEnd}
         onDragCancel={resetDrag}
       >
-        <div className="mx-auto max-w-[110rem] flex gap-5 items-start">
+        <div className="mx-auto flex max-w-[110rem] flex-col gap-5 lg:flex-row lg:items-start">
           <div className="min-w-0 flex-1">
             <YearTimeline
               groupId={groupId}
