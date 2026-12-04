@@ -21,6 +21,10 @@ export const teachers = pgTable(
     isAdmin: boolean("is_admin").notNull().default(false),
     // הושעתה מהמערכת (המנהלת יכולה להשעות מורה בלי למחוק את הנתונים שלו).
     blocked: boolean("blocked").notNull().default(false),
+    // עורכת פריסות: יכולה לסמן רצף שלה כפריסה בספרייה. נקבע בכל כניסה לפי יכולת בחומר פתוח.
+    isEditor: boolean("is_editor").notNull().default(false),
+    // ביטלה את מייל מוצאי השבת.
+    digestOptOut: boolean("digest_opt_out").notNull().default(false),
     lastLoginAt: timestamp("last_login_at"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
@@ -56,10 +60,15 @@ export const sequences = pgTable("sequences", {
   currentLessonId: integer("current_lesson_id"),
   // הנושא שפתוח במסך המורה; נשמר כדי לחזור אליו בפעם הבאה.
   currentTopicId: integer("current_topic_id"),
+  // הקצב: שיעור אחד לשבוע. העוגן = "השיעור הזה נלמד בשבוע הזה" (תאריך יום ראשון), והשאר מתפרסים ממנו.
+  paceAnchorLessonId: integer("pace_anchor_lesson_id"),
+  paceAnchorWeek: text("pace_anchor_week"),
+  // חשיפה אוטומטית לתלמידים: מאיזה שבוע (יום ראשון) שיעורים נחשפים לפי השבוע שלהם. ריק = כבוי.
+  autoRevealSince: text("auto_reveal_since"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
-// נושא = קבוצת שיעורים רצופה ברצף (יחידה), עם צבע משלו בסרגל הנושאים.
+// נושא =קבוצת שיעורים רצופה ברצף (יחידה), עם צבע משלו בסרגל הנושאים.
 export const topics = pgTable("topics", {
   id: serial("id").primaryKey(),
   sequenceId: integer("sequence_id")
@@ -103,10 +112,18 @@ export const lessons = pgTable("lessons", {
   recap: text("recap").notNull().default(""),
   // מתי השיעור נפתח לתלמידים. ריק = עדיין מוסתר מהם.
   openedAt: timestamp("opened_at"),
+  // core | extension. שיעור הרחבה/רשות מהפריסה: תופס שבוע, ואפשר לדלג עליו.
+  kind: text("kind").notNull().default("core"),
+  // דילוג: השיעור נשאר ברצף אבל לא תופס שבוע בקצב.
+  skipped: boolean("skipped").notNull().default(false),
+  // שעות הבלוק בתוכנית הלימודים (מהפריסה), למידע: "5".
+  hours: text("hours"),
+  // המורה הסתירה ידנית: החשיפה האוטומטית לא תפתח את השיעור.
+  revealHold: boolean("reveal_hold").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
-// פריט = קישור או קובץ, ללא תלות בשיעור. אותו פריט יכול להופיע בכמה שיעורים.
+// פריט =קישור או קובץ, ללא תלות בשיעור. אותו פריט יכול להופיע בכמה שיעורים.
 export const items = pgTable("items", {
   id: serial("id").primaryKey(),
   teacherId: integer("teacher_id")
@@ -116,7 +133,8 @@ export const items = pgTable("items", {
   title: text("title").notNull(),
   imageUrl: text("image_url"),
   siteName: text("site_name"),
-  // openstuff | youtube | video | slides | doc | file | game | link
+  // openstuff | youtube | video | slides | doc | file | game | link | html | image | note
+  // note = טקסט בלבד (רקע למורה מהפריסה): הטקסט ב-meta.text, ו-url הוא מזהה פנימי rezef:note:...
   kind: text("kind").notNull().default("link"),
   // סוג התוכן, באותן קטגוריות של חומר פתוח: סרטון, מצגת, להדפסה, מערך שיעור, פעילות, כלי דיגיטלי, תבנית, אחר.
   // מפוסט של חומר פתוח נגזר מהקטגוריה שלו; לקישור חיצוני מנוחש לפי הסוג, והמורה יכולה לשנות.

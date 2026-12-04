@@ -39,11 +39,14 @@ export async function GET(req: NextRequest) {
   let teacherId: number;
   if (existing) {
     teacherId = existing.id;
-    await db.update(teachers).set({ displayName: claims.name, isAdmin, lastLoginAt: new Date() }).where(eq(teachers.id, existing.id));
+    await db
+      .update(teachers)
+      .set({ displayName: claims.name, isAdmin, isEditor: claims.editor, lastLoginAt: new Date() })
+      .where(eq(teachers.id, existing.id));
   } else {
     const [created] = await db
       .insert(teachers)
-      .values({ displayName: claims.name, wpUserId: claims.wpUserId, isAdmin, lastLoginAt: new Date() })
+      .values({ displayName: claims.name, wpUserId: claims.wpUserId, isAdmin, isEditor: claims.editor, lastLoginAt: new Date() })
       .returning();
     teacherId = created.id;
   }

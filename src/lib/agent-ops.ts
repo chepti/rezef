@@ -14,6 +14,8 @@ import {
   updateLessonItem,
   updateTopic,
 } from "./board";
+import { applyTemplate, listTemplates } from "./library";
+import { applyPace } from "./pace";
 import { setLessonOpen } from "./student";
 import { addImageToLesson } from "./uploads";
 import { CONTENT_TYPES } from "./unfurl";
@@ -137,7 +139,12 @@ const opSchema = z.discriminatedUnion("op", [
     recap: z.string().max(1500).optional(),
     move_to_topic: refSchema.optional(),
     index: z.number().int().min(0).optional(),
+    extension: z.boolean().optional(),
+    skipped: z.boolean().optional(),
   }),
+  z.object({ op: z.literal("set_here"), lesson: refSchema }),
+  z.object({ op: z.literal("auto_reveal"), on: z.boolean() }),
+  z.object({ op: z.literal("apply_template"), template: refSchema }),
   z.object({ op: z.literal("delete_lesson"), lesson: refSchema }),
   z.object({ op: z.literal("open_lesson"), lesson: refSchema, open: z.boolean() }),
   z.object({ op: z.literal("add_links"), lesson: refSchema, urls, titles: z.record(z.string(), z.string().max(200)).optional(), index: z.number().int().min(0).optional(), ...itemFields }),
@@ -213,9 +220,29 @@ async function run(ws: Workspace, op: AgentOp): Promise<Record<string, unknown>>
       if (op.recap !== undefined) patch.recap = op.recap;
       if (op.index !== undefined) patch.index = op.index;
       if (op.move_to_topic !== undefined) patch.topicId = (await ws.topic(op.move_to_topic)).id;
+      if (op.extension !== undefined) patch.kind = op.extension ? "extension" : "core";
+      if (op.skipped !== undefined) patch.skipped = op.skipped;
       await updateLesson(l.id, tid, patch);
       ws.dirty();
       return { lesson_id: l.id };
+    }
+    case "set_here": {
+      const l = await ws.lesson(op.lesson);
+      await applyPace((await ws.get()).sequence.id, { here: l.id });
+      ws.dirty();
+      return { lesson_id: l.id, note: "השיעור נקבע לשבוע הנוכחי, והשאר מתפרסים ממנו" };
+    }
+    case "auto_reveal": {
+      await applyPace((await ws.get()).sequence.id, { autoReveal: op.on });
+      ws.dirty();
+      return { auto_reveal: op.on };
+    }
+    case "apply_template": {
+      const all = await listTemplates();
+      const t = pick("פריסה", op.template, all.map((x) => ({ id: x.groupId, title: x.name, where: x.teacherName })));
+      const res = await applyTemplate(t.id, ws.groupId, tid);
+      ws.dirty();
+      return { template: t.title, ...res };
     }
     case "delete_lesson": {
       const l = await ws.lesson(op.lesson);
@@ -358,6 +385,9 @@ export async function compactState(teacherId: number, groupId: number) {
   return {
     group: { id: g.id, name: g.name, class: g.className ?? undefined, subject: g.subjectName ?? undefined, join_code: g.joinCode },
     current_topic: b.sequence.currentTopicId ?? undefined,
+    this_week: b.pace?.thisWeek,
+    here_lesson: b.pace?.hereLessonId ?? undefined,
+    auto_reveal: b.pace?.autoRevealSince ? true : undefined,
     topics: b.topics.map((t) => ({
       id: t.id,
       name: t.name,
@@ -367,6 +397,10 @@ export async function compactState(teacherId: number, groupId: number) {
           id: l.id,
           title: l.title,
           open: l.openedAt ? true : undefined,
+          week: l.week ?? undefined,
+          extension: l.kind === "extension" ? true : undefined,
+          skipped: l.skipped ? true : undefined,
+          hours: l.hours ?? undefined,
           goals: clip(l.goals, 120),
           items: l.items.map((li) => ({
             id: li.id,

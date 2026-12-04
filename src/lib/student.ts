@@ -5,6 +5,7 @@ import { getDb, tables } from "@/db";
 import { HttpError, errorResponse, requireTeacher } from "./session";
 import { resolveEmbed } from "./embed";
 import { studentsEnabled } from "./admin";
+import { syncAutoReveal } from "./pace";
 
 const { students, memberships, submissions, itemSeen, groups, sequences, lessons, lessonItems, items, topics, lessonBoards, allowedDomains, teachers } = tables;
 
@@ -235,6 +236,8 @@ export async function studentGroupView(groupId: number) {
   const { viewer, group } = await viewerOf(groupId);
   const [sequence] = await db.select().from(sequences).where(eq(sequences.groupId, group.id)).limit(1);
   if (!sequence) throw new HttpError(404, "הקבוצה לא נמצאה");
+  // שיעורים שהגיע השבוע שלהם נפתחים כאן, אם המורה הדליקה חשיפה אוטומטית.
+  await syncAutoReveal(sequence.id);
 
   const topicRows = await db.select().from(topics).where(eq(topics.sequenceId, sequence.id)).orderBy(asc(topics.position));
   const allLessons = await db.select().from(lessons).where(eq(lessons.sequenceId, sequence.id)).orderBy(asc(lessons.position), asc(lessons.id));
@@ -392,10 +395,14 @@ export async function setLessonOpen(lessonId: number, teacherId: number, isOpen:
   const db = await getDb();
   const { lesson } = await ownedLessonRow(lessonId, teacherId);
   // פתיחה חוזרת של שיעור פתוח לא משנה את מועד הפתיחה (הוא קובע את הסדר אצל התלמידים).
-  if (isOpen && lesson.openedAt) return;
+  if (isOpen && lesson.openedAt) {
+    if (lesson.revealHold) await db.update(lessons).set({ revealHold: false }).where(eq(lessons.id, lessonId));
+    return;
+  }
+  // הסתרה ידנית נשמרת גם מול החשיפה האוטומטית; פתיחה ידנית מבטלת אותה.
   await db
     .update(lessons)
-    .set({ openedAt: isOpen ? new Date() : null })
+    .set({ openedAt: isOpen ? new Date() : null, revealHold: !isOpen })
     .where(eq(lessons.id, lessonId));
 }
 

@@ -8,6 +8,8 @@ const schema = z.object({
   index: z.number().int().min(0).optional(),
   goals: z.string().max(1500).optional(),
   recap: z.string().max(1500).optional(),
+  kind: z.enum(["core", "extension"]).optional(),
+  skipped: z.boolean().optional(),
 });
 
 export async function PATCH(req: Request, ctx: RouteContext<"/api/lessons/[id]">) {

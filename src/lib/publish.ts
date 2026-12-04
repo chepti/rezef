@@ -97,7 +97,8 @@ export async function publishLesson(lessonId: number, teacher: Teacher, input: L
 
   for (const { li, item } of rows) {
     const row = byId.get(li.id);
-    if (!row?.include) continue;
+    // רקע טקסטואלי מהפריסה הוא למורה בלבד ולא מתפרסם.
+    if (!row?.include || item.kind === "note") continue;
 
     let postId: number | null = item.kind === "openstuff" ? item.openstuffPostId : item.publishedPostId;
     if (!postId) {

@@ -4,11 +4,14 @@
 
 export type CalendarMark = { date: string; name: string; kind: "holiday" | "memorial" };
 export type CalendarBreak = { from: string; to: string; name: string };
-export type YearCalendar = { start: string; end: string; marks: CalendarMark[]; breaks: CalendarBreak[] };
+// skipWeeks: שבועות (תאריך יום ראשון) שבהם הקצב לא מתקדם, כי כמעט כולם חופשה.
+export type YearCalendar = { start: string; end: string; marks: CalendarMark[]; breaks: CalendarBreak[]; skipWeeks?: string[] };
 
 const Y2026: YearCalendar = {
   start: "2026-09-01",
   end: "2027-06-30",
+  // יום כיפור, סוכות, חנוכה, ושבועיים של פסח.
+  skipWeeks: ["2026-09-20", "2026-09-27", "2026-12-06", "2027-04-18", "2027-04-25"],
   breaks: [
     { from: "2026-09-11", to: "2026-09-13", name: "ראש השנה" },
     { from: "2026-09-20", to: "2026-09-24", name: "יום כיפור והימים שאחריו" },

@@ -36,6 +36,8 @@ import SubmissionsDialog from "./board-submissions";
 import StudentManage from "./board-student-manage";
 import { imageFiles, imageFileToDataUrl } from "./image-upload";
 import GroupSettings from "./board-settings";
+import { PaceStrip, WeekChip, type PaceInfo } from "./board-pace";
+import NoteCard from "./board-note";
 import { ActivityDialog, HtmlDialog, looksLikeHtml, type HtmlTarget } from "./board-html";
 import {
   ChartColumn,
@@ -65,7 +67,9 @@ import {
   EyeOff,
   GraduationCap,
   ListChecks,
+  MapPin,
   MapPinXInside,
+  SkipForward,
   MonitorPlay,
   MoreHorizontal,
   Pin,
@@ -107,7 +111,21 @@ type LessonItem = {
   shareNote: boolean;
   item: Item;
 };
-type Lesson = { id: number; title: string; topicId: number | null; publishedCollectionUrl: string | null; openedAt: string | null; goals?: string; recap?: string; items: LessonItem[] };
+type Lesson = {
+  id: number;
+  title: string;
+  topicId: number | null;
+  publishedCollectionUrl: string | null;
+  openedAt: string | null;
+  goals?: string;
+  recap?: string;
+  items: LessonItem[];
+  // הקצב: השבוע (יום ראשון) שהשיעור אמור להילמד בו, הרחבה, ודילוג.
+  week?: string | null;
+  kind?: string;
+  skipped?: boolean;
+  hours?: string | null;
+};
 type CrossItem = { id: number; note: string; topicId: number | null; duration: string | null; item: Item };
 type BoardData = {
   group: { id: number; name: string; className: string | null; subjectName: string | null; tags: string[]; joinCode: string };
@@ -115,6 +133,8 @@ type BoardData = {
   topics: Topic[];
   lessons: Lesson[];
   crossItems: CrossItem[];
+  pace?: PaceInfo;
+  viewer?: { isEditor: boolean; isAdmin: boolean; digest?: boolean };
 };
 type ItemPatch = Partial<Pick<LessonItem, "phase" | "note" | "isAssignment" | "duration" | "shareNote">>;
 
@@ -343,6 +363,26 @@ function ItemRow({
   const TypeIcon = TYPE_ICON[itemType] ?? FileGeneric;
   const duration = DURATIONS.find((d) => d.key === li.duration);
   const stop = (e: React.PointerEvent) => e.stopPropagation();
+
+  // רקע טקסטואלי מהפריסה: כרטיס משלו, בלי קישור, תצוגה מקדימה או פרסום.
+  if (li.item.kind === "note") {
+    return (
+      <div
+        ref={setNodeRef}
+        style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.35 : 1 }}
+        className={`relative rounded-xl border border-dashed bg-white ${expanded ? "border-line shadow-sm" : "border-line/70"}`}
+      >
+        <NoteCard
+          title={li.item.title}
+          text={String((li.item.meta as { text?: string }).text ?? "")}
+          expanded={expanded}
+          onToggle={onToggle}
+          onDelete={onDelete}
+          dragHandle={{ ...attributes, ...listeners } as React.HTMLAttributes<HTMLDivElement>}
+        />
+      </div>
+    );
+  }
 
   return (
     <div
@@ -764,7 +804,13 @@ function LessonColumn({
   actCounts,
   onActivity,
   onHtml,
+  thisWeek,
+  isHere,
+  onPace,
 }: {
+  thisWeek: string | null;
+  isHere: boolean;
+  onPace: (action: "here" | "skip" | "extension") => void;
   onDelete: () => void;
   actCounts: ActCounts;
   onActivity: (li: LessonItem) => void;
@@ -811,8 +857,8 @@ function LessonColumn({
       style={{
         transform: CSS.Transform.toString(transform),
         transition,
-        opacity: isDragging ? 0.5 : 1,
-        borderColor: active && !dropTarget ? color : undefined,
+        opacity: isDragging ? 0.5 : lesson.skipped ? 0.6 : 1,
+        borderColor: active && !dropTarget ? color : isHere && !dropTarget ? topicTint(color, 70) : undefined,
       }}
       onPointerEnter={onEnter}
       onPointerLeave={onLeave}
@@ -893,6 +939,38 @@ function LessonColumn({
         <Menu ariaLabel="פעולות השיעור" tip="עוד" button={<MoreHorizontal size={17} strokeWidth={2} />} width={240}>
           {(close) => (
             <>
+              {!isHere && (
+                <MenuItem
+                  icon={<MapPin size={15} strokeWidth={2} />}
+                  label="אנחנו כאן"
+                  hint="השיעור הזה נלמד השבוע, והבאים ממשיכים ממנו"
+                  onSelect={() => {
+                    close();
+                    onPace("here");
+                  }}
+                />
+              )}
+              <MenuItem
+                icon={<SkipForward size={15} strokeWidth={2} />}
+                label={lesson.skipped ? "החזרה לקצב" : "דילוג על השיעור"}
+                hint={lesson.skipped ? "השיעור יחזור לתפוס שבוע" : "השיעור נשאר ברצף, והבאים מתקדמים בשבוע"}
+                checked={Boolean(lesson.skipped)}
+                onSelect={() => {
+                  close();
+                  onPace("skip");
+                }}
+              />
+              <MenuItem
+                icon={<Sparkles size={15} strokeWidth={2} />}
+                label="שיעור הרחבה"
+                hint="סימון בלבד: חומר העשרה או רשות בתוכנית"
+                checked={lesson.kind === "extension"}
+                onSelect={() => {
+                  close();
+                  onPace("extension");
+                }}
+              />
+              <MenuDivider />
               <MenuItem
                 icon={lesson.openedAt ? <EyeOff size={15} strokeWidth={2} /> : <Eye size={15} strokeWidth={2} />}
                 label={lesson.openedAt ? "הסתרה מהתלמידים" : "פתיחה לתלמידים"}
@@ -940,6 +1018,7 @@ function LessonColumn({
           )}
         </Menu>
       </div>
+      <WeekChip week={lesson.week ?? null} thisWeek={thisWeek} isHere={isHere} skipped={Boolean(lesson.skipped)} extension={lesson.kind === "extension"} hours={lesson.hours ?? null} color={color} />
 
       <SortableContext items={lesson.items.map((li) => `li-${li.id}`)} strategy={verticalListSortingStrategy}>
         <div className="flex flex-col gap-1.5 min-h-6">
@@ -2218,6 +2297,52 @@ export default function Board({ groupId }: { groupId: number }) {
     await load();
   }
 
+  // הקצב: "אנחנו כאן", דילוג, וסימון הרחבה.
+  async function paceLesson(l: Lesson, action: "here" | "skip" | "extension") {
+    try {
+      if (action === "here") await api(`/api/groups/${groupId}/pace`, "POST", { here: l.id });
+      if (action === "skip") await api(`/api/lessons/${l.id}`, "PATCH", { skipped: !l.skipped });
+      if (action === "extension") await api(`/api/lessons/${l.id}`, "PATCH", { kind: l.kind === "extension" ? "core" : "extension" });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "השמירה נכשלה");
+    }
+    await load();
+  }
+
+  async function paceGroup(action: { pauseWeek?: boolean; skipExtensions?: boolean }) {
+    try {
+      await api(`/api/groups/${groupId}/pace`, "POST", action);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "השמירה נכשלה");
+    }
+    await load();
+  }
+
+  // מעבר לשיעור של השבוע: פותח את הנושא שלו וגולל אליו.
+  function goToHere() {
+    goToLesson(data?.pace?.hereLessonId);
+  }
+
+  // קישור ישיר לשיעור (?lesson=<id>, למשל מהמייל של מוצאי השבת): פעם אחת, אחרי הטעינה הראשונה.
+  const deepLinked = useRef(false);
+  useEffect(() => {
+    if (!data || deepLinked.current) return;
+    deepLinked.current = true;
+    const id = Number(new URLSearchParams(window.location.search).get("lesson"));
+    if (!id) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    goToLesson(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
+
+  function goToLesson(id: number | null | undefined) {
+    const lesson = data?.lessons.find((l) => l.id === id);
+    if (!lesson) return;
+    if (lesson.topicId != null && lesson.topicId !== currentTopicId) selectTopic(lesson.topicId);
+    setActiveLesson(lesson.id);
+    setTimeout(() => document.getElementById(`lesson-col-${lesson.id}`)?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" }), 250);
+  }
+
   async function toggleLessonOpen(l: Lesson) {
     try {
       await api(`/api/lessons/${l.id}/open`, "POST", { open: !l.openedAt });
@@ -2348,6 +2473,10 @@ export default function Board({ groupId }: { groupId: number }) {
           topics={data.topics}
           lessonCounts={lessonCounts}
           shared={data.sequence.visibility === "followable"}
+          autoReveal={Boolean(data.pace?.autoRevealSince)}
+          canTemplate={Boolean(data.viewer?.isEditor)}
+          digest={data.viewer?.digest !== false}
+          isTemplate={data.sequence.visibility === "template"}
           onTopicsChanged={load}
           onClose={() => setSettingsOpen(false)}
           onSaved={() => {
@@ -2503,6 +2632,16 @@ export default function Board({ groupId }: { groupId: number }) {
                 api(`/api/topics/${id}`, "PATCH", dates).catch(() => setError("שמירת התקופה נכשלה"));
               }}
             />
+            {data.pace && (
+              <PaceStrip
+                pace={data.pace}
+                lessons={data.lessons}
+                topics={data.topics}
+                onGoHere={goToHere}
+                onPause={() => paceGroup({ pauseWeek: true })}
+                onSkipExtensions={() => paceGroup({ skipExtensions: true })}
+              />
+            )}
             <TopicBar
               topics={data.topics}
               lessonCounts={lessonCounts}
@@ -2576,6 +2715,9 @@ export default function Board({ groupId }: { groupId: number }) {
                           actCounts={actCounts}
                           onActivity={setActivityFor}
                           onHtml={setHtmlFor}
+                          thisWeek={data.pace?.thisWeek ?? null}
+                          isHere={data.pace?.hereLessonId === l.id}
+                          onPace={(action) => paceLesson(l, action)}
                         />
                       ))}
                       <button

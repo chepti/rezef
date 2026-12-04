@@ -195,8 +195,10 @@ export default function LessonMode({
 }) {
   // פריטי "רקע" הם חומר עזר למורה: לא מוצגים במקרן אלא אם המורה מבקשת (כפתור בסוף הרשימה).
   const [showBackground, setShowBackground] = useState(false);
-  const backgroundCount = lesson.items.filter((li) => li.phase === "רקע").length;
-  const items = useMemo(() => (showBackground ? lesson.items : lesson.items.filter((li) => li.phase !== "רקע")), [lesson.items, showBackground]);
+  // רקע טקסטואלי מהפריסה (note) לא שקופית: הוא נשאר בלוח בלבד.
+  const slides = useMemo(() => lesson.items.filter((li) => li.item.kind !== "note"), [lesson.items]);
+  const backgroundCount = slides.filter((li) => li.phase === "רקע").length;
+  const items = useMemo(() => (showBackground ? slides : slides.filter((li) => li.phase !== "רקע")), [slides, showBackground]);
   // ‎-1 הוא שקופית הפתיחה, ו-items.length הוא מסך הסיכום.
   const [idx, setIdx] = useState(-1);
   // בטלפון הסרגל סגור בהתחלה (אחרת הוא תופס את רוב המסך) ונפתח מעל התוכן.
@@ -632,7 +634,7 @@ export default function LessonMode({
                     const next = !showBackground;
                     setShowBackground(next);
                     if (curId != null) {
-                      const list = lesson.items.filter((li) => next || li.phase !== "רקע");
+                      const list = slides.filter((li) => next || li.phase !== "רקע");
                       const ni = list.findIndex((li) => li.id === curId);
                       setIdx(ni >= 0 ? ni : -1);
                     }

@@ -1,12 +1,13 @@
 import { and, asc, desc, eq, inArray, isNull, max, ne, sql } from "drizzle-orm";
 import { getDb, tables } from "@/db";
+import { paceSummary, syncAutoReveal } from "./pace";
 import { HttpError } from "./session";
 import { unfurl } from "./unfurl";
 
 const { groups, sequences, topics, lessons, items, lessonItems, crossItems } = tables;
 
 // צבעי הנושאים בסרגל: נבחרים לפי סדר היצירה ומסתובבים.
-const TOPIC_COLORS = ["#6685f0", "#fb8255", "#34b3a0", "#9b7ede", "#e5a825", "#fb6965", "#4aa66a", "#d9649a"];
+export const TOPIC_COLORS = ["#6685f0", "#fb8255", "#34b3a0", "#9b7ede", "#e5a825", "#fb6965", "#4aa66a", "#d9649a"];
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -61,6 +62,8 @@ export async function updateGroup(
 export async function createGroup(
   teacherId: number,
   input: { name: string; className?: string; subjectName?: string; tags?: string[] },
+  // bare: בלי "נושא 1" ו"שיעור 1" הריקים (ייבוא פריסה ממלא את הרצף בעצמו).
+  opts: { bare?: boolean } = {},
 ) {
   const db = await getDb();
   const name = input.name.trim();
@@ -87,6 +90,7 @@ export async function createGroup(
     .returning();
 
   const [sequence] = await db.insert(sequences).values({ groupId: group.id, title: name }).returning();
+  if (opts.bare) return group;
   const [topic] = await db
     .insert(topics)
     .values({ sequenceId: sequence.id, position: 1, name: "נושא 1", color: TOPIC_COLORS[0] })
@@ -253,7 +257,7 @@ export async function setCurrentTopic(groupId: number, teacherId: number, topicI
   await db.update(sequences).set({ currentTopicId: topicId }).where(eq(sequences.id, sequence.id));
 }
 
-async function ownedGroup(groupId: number, teacherId: number) {
+export async function ownedGroup(groupId: number, teacherId: number) {
   const db = await getDb();
   const [group] = await db.select().from(groups).where(eq(groups.id, groupId)).limit(1);
   if (!group || group.teacherId !== teacherId) throw new HttpError(404, "הקבוצה לא נמצאה");
@@ -299,6 +303,8 @@ export async function getBoard(groupId: number, teacherId: number) {
   const group = await ownedGroup(groupId, teacherId);
   const first = await sequenceOf(group.id);
   const topicRows = await ensureTopics(first.id);
+  // החשיפה האוטומטית מתעדכנת לפני שקוראים את השיעורים, כדי שהמורה תראה את מה שהתלמידים רואים.
+  const pace = await syncAutoReveal(first.id);
   const sequence = await sequenceOf(group.id);
   const lessonRows = await db
     .select()
@@ -327,8 +333,10 @@ export async function getBoard(groupId: number, teacherId: number) {
     group,
     sequence,
     topics: topicRows,
+    pace: paceSummary(pace),
     lessons: lessonRows.map((l) => ({
       ...l,
+      week: pace.weekMap.get(l.id) ?? null,
       items: itemRows.filter((r) => r.li.lessonId === l.id).map((r) => ({ ...r.li, item: r.item })),
     })),
     crossItems: cross.map((r) => ({ ...r.ci, item: r.item })),
@@ -364,10 +372,14 @@ export async function addLesson(groupId: number, teacherId: number, input: { tit
 export async function updateLesson(
   lessonId: number,
   teacherId: number,
-  patch: { title?: string; topicId?: number; index?: number; goals?: string; recap?: string },
+  patch: { title?: string; topicId?: number; index?: number; goals?: string; recap?: string; kind?: "core" | "extension"; skipped?: boolean },
 ) {
   const db = await getDb();
   const { lesson } = await ownedLesson(lessonId, teacherId);
+
+  // הרחבה ודילוג: משפיעים על הקצב (שיעור שמדלגים עליו לא תופס שבוע).
+  if (patch.kind !== undefined) await db.update(lessons).set({ kind: patch.kind }).where(eq(lessons.id, lessonId));
+  if (patch.skipped !== undefined) await db.update(lessons).set({ skipped: patch.skipped }).where(eq(lessons.id, lessonId));
 
   // "מה נלמד היום" ו"אז מה למדנו": טקסט חופשי, נקודה בכל שורה. מותר לרוקן.
   if (patch.goals !== undefined) await db.update(lessons).set({ goals: patch.goals.trim() }).where(eq(lessons.id, lessonId));
@@ -526,7 +538,8 @@ export async function listTeacherItems(teacherId: number) {
     .select({ item: items, placed: sql<number>`count(${lessonItems.id})::int` })
     .from(items)
     .leftJoin(lessonItems, eq(lessonItems.itemId, items.id))
-    .where(eq(items.teacherId, teacherId))
+    // רקע טקסטואלי מהפריסה שייך לשיעור שלו, ולא מוצע במחסן.
+    .where(and(eq(items.teacherId, teacherId), ne(items.kind, "note")))
     .groupBy(items.id)
     .orderBy(desc(items.createdAt))
     .limit(60);

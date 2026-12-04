@@ -7,7 +7,7 @@
 - [חוזה ה-API (JSON, ללא מפתח)](https://rezef.openstuff.co.il/api/agent?action=help): כל הפעולות, השדות, הערכים ודוגמאות.
 - [הנחיית מערכת מוכנה](https://rezef.openstuff.co.il/AGENT.md)
 - אימות: כותרת `X-Key: rzf_...` (או `Authorization: Bearer`, או `?key=`). המורה יוצרת מפתח ב-https://rezef.openstuff.co.il/agent
-- קריאה: `GET /api/agent?action=groups` ו-`GET /api/agent?action=state&group=...`
+- קריאה: `GET /api/agent?action=groups` ו-`GET /api/agent?action=state&group=...` (כולל שבוע לכל שיעור), ו-`GET /api/agent?action=library` לפריסות מוכנות
 - כתיבה: `POST /api/agent?action=ops` עם `{"ops":[...]}` (עד 50 פעולות, דיווח נפרד לכל אחת)
 - פנייה לפי מזהה או לפי שם: `{"match":"חלק מהשם"}`; בהתנגשות חוזרת רשימת מועמדים
 

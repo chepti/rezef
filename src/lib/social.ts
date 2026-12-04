@@ -20,6 +20,17 @@ export async function setGroupSharing(groupId: number, teacherId: number, shared
     .where(eq(sequences.groupId, groupId));
 }
 
+// פריסה בספרייה: רצף שעורכת סימנה כתבנית. מורות אחרות מחילות אותו על קבוצה שלהן (העתקה נפרדת).
+export async function setGroupTemplate(groupId: number, teacherId: number, template: boolean) {
+  const db = await getDb();
+  const [group] = await db.select().from(groups).where(and(eq(groups.id, groupId), eq(groups.teacherId, teacherId))).limit(1);
+  if (!group) throw new HttpError(404, "הקבוצה לא נמצאה");
+  await db
+    .update(sequences)
+    .set({ visibility: template ? "template" : "private" })
+    .where(eq(sequences.groupId, groupId));
+}
+
 /* ---------- מורים ופרופיל ---------- */
 
 type Scope = { subjects: string[]; classes: string[] };

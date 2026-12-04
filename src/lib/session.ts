@@ -67,6 +67,9 @@ export async function requireAdmin(): Promise<Teacher> {
   return teacher;
 }
 
+// עורכת פריסות: יכולה לסמן רצף שלה כפריסה בספרייה. מנהלת היא גם עורכת.
+export const canEditPlans = (t: Teacher) => t.isEditor || t.isAdmin || process.env.DEV_LOGIN === "1";
+
 export function errorResponse(e: unknown): Response {
   if (e instanceof HttpError) {
     return Response.json({ error: e.message }, { status: e.status });

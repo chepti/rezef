@@ -3,6 +3,7 @@ import { appUrl } from "@/lib/auth";
 import { helpDoc } from "@/lib/agent-help";
 import { compactState, envelopeSchema, groupsOverview, resolveGroup, runOps, Workspace, AgentError } from "@/lib/agent-ops";
 import { teacherForKey } from "@/lib/agent-keys";
+import { listTemplates } from "@/lib/library";
 import { errorResponse, HttpError, keyFromHeaders, requireTeacher, type Teacher } from "@/lib/session";
 
 // ממשק לסוכנים. help פתוח; כל השאר דורש מפתח (X-Key / Bearer / ?key=) או כניסה רגילה של המורה.
@@ -31,6 +32,10 @@ export async function GET(req: Request) {
     if (action === "help") return json(helpDoc(appUrl(req)));
     const teacher = await teacherFor(url);
     if (action === "groups") return json({ groups: await groupsOverview(teacher.id) });
+    if (action === "library") {
+      const all = await listTemplates();
+      return json({ templates: all.map((t) => ({ id: t.groupId, name: t.name, class: t.className ?? undefined, lessons: t.lessons, topics: t.topics, by: t.teacherName })) });
+    }
     if (action === "state") {
       const ref = url.searchParams.get("group");
       const group = await resolveGroup(teacher.id, ref && /^\d+$/.test(ref) ? Number(ref) : ref ?? undefined);

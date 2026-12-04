@@ -33,6 +33,35 @@ export async function createSessionToken(teacherId: number): Promise<string> {
     .sign(secretKey("SESSION_SECRET"));
 }
 
+// קישורי פעולה במייל מוצאי השבת ("עוד לא סיימנו", "כבר עברנו", הסרה). חתומים, תקפים לשבועיים.
+export type DigestAction = { t: number; a: "back" | "ahead" | "optout"; s?: number; l?: number; w?: string };
+
+export async function signDigestAction(action: DigestAction): Promise<string> {
+  return new SignJWT({ ...action })
+    .setProtectedHeader({ alg: "HS256" })
+    .setAudience("rezef-digest")
+    .setIssuedAt()
+    .setExpirationTime("14d")
+    .sign(secretKey("SESSION_SECRET"));
+}
+
+export async function readDigestAction(token: string): Promise<DigestAction | null> {
+  try {
+    const { payload } = await jwtVerify(token, secretKey("SESSION_SECRET"), { algorithms: ["HS256"], audience: "rezef-digest" });
+    const a = payload.a;
+    if (typeof payload.t !== "number" || (a !== "back" && a !== "ahead" && a !== "optout")) return null;
+    return {
+      t: payload.t,
+      a,
+      s: typeof payload.s === "number" ? payload.s : undefined,
+      l: typeof payload.l === "number" ? payload.l : undefined,
+      w: typeof payload.w === "string" ? payload.w : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function readSessionToken(token: string): Promise<number | null> {
   try {
     const { payload } = await jwtVerify(token, secretKey("SESSION_SECRET"), {
@@ -46,7 +75,7 @@ export async function readSessionToken(token: string): Promise<number | null> {
   }
 }
 
-export type BridgeClaims = { wpUserId: number; name: string; state: string; email: string; admin: boolean };
+export type BridgeClaims = { wpUserId: number; name: string; state: string; email: string; admin: boolean; editor: boolean };
 
 export async function verifyBridgeToken(token: string): Promise<BridgeClaims | null> {
   try {
@@ -63,6 +92,8 @@ export async function verifyBridgeToken(token: string): Promise<BridgeClaims | n
       state: payload.state,
       email: typeof payload.email === "string" ? payload.email.toLowerCase() : "",
       admin: payload.admin === true,
+      // עורכת פריסות: יכולת rezef_edit_plans בחומר פתוח (או מנהלת שם).
+      editor: payload.editor === true,
     };
   } catch {
     return null;

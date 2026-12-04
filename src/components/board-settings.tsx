@@ -6,6 +6,7 @@ import TagInput from "./tag-input";
 import type { Terms } from "./board-publish";
 import type { Topic } from "./board-topics";
 import GroupMembers from "./board-members";
+import LibraryPicker from "./board-library";
 
 export type SettingsGroup = {
   id: number;
@@ -25,6 +26,28 @@ async function call(path: string, method: string, body?: unknown) {
 }
 
 const lessonsLabel = (n: number) => (n === 1 ? "שיעור אחד" : `${n} שיעורים`);
+
+// מתג עם כותרת והסבר: נשמר מיד, בלי כפתור השמירה.
+function SwitchRow({ on, label, text, onToggle }: { on: boolean; label: string; text: string; onToggle: () => void }) {
+  return (
+    <div className="md:col-span-2 flex items-start gap-3 rounded-2xl bg-page px-4 py-3">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-label={label}
+        onClick={onToggle}
+        className={`relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition ${on ? "bg-blue" : "bg-line"}`}
+      >
+        <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? "start-[1.4rem]" : "start-0.5"}`} />
+      </button>
+      <div>
+        <p className="font-medium">{label}</p>
+        <p className="text-sm text-muted">{text}</p>
+      </div>
+    </div>
+  );
+}
 
 /* ---------- ניהול נושאים: שם, סדר ומחיקה ---------- */
 
@@ -169,6 +192,10 @@ export default function GroupSettings({
   topics,
   lessonCounts,
   shared,
+  autoReveal,
+  canTemplate,
+  isTemplate,
+  digest,
   onSaved,
   onTopicsChanged,
   onClose,
@@ -178,6 +205,10 @@ export default function GroupSettings({
   topics: Topic[];
   lessonCounts: Record<number, number>;
   shared: boolean;
+  autoReveal: boolean;
+  canTemplate: boolean;
+  isTemplate: boolean;
+  digest: boolean;
   onSaved: () => void;
   onTopicsChanged: () => void;
   onClose: () => void;
@@ -189,6 +220,21 @@ export default function GroupSettings({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [isShared, setIsShared] = useState(shared);
+  const [reveal, setReveal] = useState(autoReveal);
+  const [template, setTemplate] = useState(isTemplate);
+  const [weekly, setWeekly] = useState(digest);
+
+  // מתג שנשמר מיד: מעדכן את המסך, ומחזיר אחורה אם השמירה נכשלה.
+  async function flip(set: (v: boolean) => void, next: boolean, save: () => Promise<void>) {
+    set(next);
+    try {
+      await save();
+      onTopicsChanged();
+    } catch (err) {
+      set(!next);
+      setError(err instanceof Error ? err.message : "השמירה נכשלה");
+    }
+  }
 
   // שיתוף הרצף עם מורים אחרים. נשמר מיד, בלי כפתור השמירה.
   async function toggleShared() {
@@ -261,6 +307,26 @@ export default function GroupSettings({
             </p>
           </div>
         </div>
+        <SwitchRow
+          on={reveal}
+          label="חשיפה אוטומטית לתלמידים"
+          text="מהיום, כל שיעור נפתח לתלמידים בתחילת השבוע שלו. שיעורים קודמים נשארים כמו שהם, ושיעור שהסתרת ידנית לא ייפתח."
+          onToggle={() => flip(setReveal, !reveal, () => call(`/api/groups/${group.id}/pace`, "POST", { autoReveal: !reveal }))}
+        />
+        <SwitchRow
+          on={weekly}
+          label="מייל במוצאי שבת"
+          text="השיעור של השבוע הקרוב בכל קבוצה, עם כמה המלצות מהמאגר. ההגדרה חלה על כל הקבוצות שלך."
+          onToggle={() => flip(setWeekly, !weekly, () => call("/api/me/digest", "POST", { on: !weekly }))}
+        />
+        {canTemplate && (
+          <SwitchRow
+            on={template}
+            label="פריסה לספרייה"
+            text="הרצף יוצע למורים כפריסה מוכנה: הנושאים, השיעורים והרקע למורה מועתקים אליהם, בלי פריטי המדיה. מתאים לקבוצה בלי תלמידים."
+            onToggle={() => flip(setTemplate, !template, () => call(`/api/groups/${group.id}/template`, "POST", { template: !template }))}
+          />
+        )}
         {error && <p className="md:col-span-2 text-sm text-coral">{error}</p>}
         <div className="md:col-span-2 flex gap-2">
           <button className="btn btn-primary" type="submit" disabled={busy}>
@@ -292,6 +358,7 @@ export default function GroupSettings({
       </section>
 
       <GroupMembers groupId={group.id} />
+      <LibraryPicker groupId={group.id} onApplied={onTopicsChanged} />
     </div>
   );
 }
