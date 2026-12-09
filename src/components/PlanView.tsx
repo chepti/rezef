@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
-import { ArrowRight, ChevronDown, ChevronUp, GripVertical, Plus, Rocket, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowRight, ChevronDown, ChevronUp, GripVertical, Plus, Redo2, Rocket, Trash2, Undo2 } from "lucide-react";
 
 type Lesson = { id: number; title: string; goals: string; background: string; kind: string; hours: string | null };
 type Topic = { id: number; name: string; lessons: Lesson[] };
@@ -48,10 +48,18 @@ export default function PlanView({ planId }: { planId: number }) {
   const [groups, setGroups] = useState<Group[]>([]);
   const [groupId, setGroupId] = useState(groupParam ?? "");
   const [existing, setExisting] = useState<{ id: number; title: string } | null>(null);
+  // עריכת פריסה בקטלוג היא מצב מפורש, כדי שלא ישנו אותה בטעות. עותק אישי תמיד פתוח לעריכה.
+  const [editMode, setEditMode] = useState(false);
+  const [undoStack, setUndoStack] = useState<Topic[][]>([]);
+  const [redoStack, setRedoStack] = useState<Topic[][]>([]);
+  const [baseline, setBaseline] = useState<Topic[] | null>(null);
+  const actions = useRef({ undo: () => {}, redo: () => {} });
 
   const load = useCallback(async () => {
     try {
-      setData(await call(`/api/plans/${planId}`, "GET"));
+      const d: Full = await call(`/api/plans/${planId}`, "GET");
+      setData(d);
+      setBaseline((b) => b ?? d.topics);
     } catch (e) {
       setError(e instanceof Error ? e.message : "הטעינה נכשלה");
     }
@@ -69,15 +77,72 @@ export default function PlanView({ planId }: { planId: number }) {
       .catch(() => {});
   }, []);
 
+  useEffect(() => {
+    // Ctrl+Z / Ctrl+Shift+Z מחוץ לשדות טקסט (בתוכם נשאר ביטול הטקסט הרגיל של הדפדפן)
+    function onKey(e: KeyboardEvent) {
+      if (!(e.ctrlKey || e.metaKey) || (e.target as HTMLElement | null)?.closest("input, textarea, select")) return;
+      const k = e.key.toLowerCase();
+      if (k === "z" && !e.shiftKey) {
+        e.preventDefault();
+        actions.current.undo();
+      } else if ((k === "z" && e.shiftKey) || k === "y") {
+        e.preventDefault();
+        actions.current.redo();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   if (error) return <p className="p-10 text-coral" role="alert">{error}</p>;
   if (!data) return <p className="p-10 text-muted">טוענים…</p>;
 
-  const { plan, canEdit, topics } = data;
+  const { plan, topics } = data;
   const isCatalog = plan.scope === "catalog";
   const personalDraft = !isCatalog && !plan.activatedAt;
+  const canEdit = data.canEdit && (personalDraft || editMode);
+
+  const remember = () => {
+    setUndoStack((u) => [...u.slice(-29), topics]);
+    setRedoStack([]);
+  };
+
+  async function restore(snapshot: Topic[]) {
+    try {
+      await call(`/api/plans/${planId}/content`, "PUT", { topics: snapshot.map((t) => ({ name: t.name, lessons: t.lessons })) });
+      await load();
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "הביטול נכשל");
+    }
+  }
+
+  function undo() {
+    const prev = undoStack[undoStack.length - 1];
+    if (!prev || !canEdit) return;
+    setUndoStack((u) => u.slice(0, -1));
+    setRedoStack((r) => [...r, topics]);
+    restore(prev);
+  }
+
+  function redo() {
+    const next = redoStack[redoStack.length - 1];
+    if (!next || !canEdit) return;
+    setRedoStack((r) => r.slice(0, -1));
+    setUndoStack((u) => [...u, topics]);
+    restore(next);
+  }
+
+  function undoAll() {
+    if (!baseline || !window.confirm("לבטל את כל השינויים ולחזור למצב שבו הפריסה נפתחה?")) return;
+    remember();
+    restore(baseline);
+  }
+  // eslint-disable-next-line react-hooks/refs -- קיצור המקלדת חייב לקרוא את הגרסה העדכנית של הפונקציות
+  actions.current = { undo, redo };
   const lessonsTotal = topics.reduce((n, t) => n + t.lessons.length, 0);
 
   async function persist(next: Topic[]) {
+    remember();
     setData((d) => (d ? { ...d, topics: next } : d));
     try {
       await call(`/api/plans/${planId}/structure`, "PUT", { structure: structureOf(next) });
@@ -179,7 +244,7 @@ export default function PlanView({ planId }: { planId: number }) {
   }
 
   async function activate() {
-    if (!window.confirm("להפעיל את הפריסה? היא תתלבש ברצף של הקבוצה, ולא יהיה אפשר לערוך אותה כאן יותר (את הרצף עצמו תמשיכי לערוך כרגיל).")) return;
+    if (!window.confirm("להפעיל את הפריסה? היא תתלבש ברצף של הקבוצה, ולא יהיה אפשר לערוך אותה כאן יותר (את הרצף עצמו אפשר להמשיך לערוך כרגיל).")) return;
     await act(async () => {
       const r = await call(`/api/plans/${planId}/activate`, "POST");
       router.push(`/g/${r.groupId}`);
@@ -198,6 +263,7 @@ export default function PlanView({ planId }: { planId: number }) {
   async function addTopic() {
     const name = window.prompt("שם הנושא");
     if (!name?.trim()) return;
+    remember();
     await act(async () => {
       await call(`/api/plans/${planId}/topics`, "POST", { name });
       await load();
@@ -207,6 +273,7 @@ export default function PlanView({ planId }: { planId: number }) {
   async function addLesson(topicId: number) {
     const title = window.prompt("כותרת השיעור");
     if (!title?.trim()) return;
+    remember();
     await act(async () => {
       await call(`/api/plan-topics/${topicId}/lessons`, "POST", { title });
       await load();
@@ -216,6 +283,7 @@ export default function PlanView({ planId }: { planId: number }) {
   async function renameTopic(t: Topic) {
     const name = window.prompt("שם הנושא", t.name);
     if (!name?.trim() || name.trim() === t.name) return;
+    remember();
     await act(async () => {
       await call(`/api/plan-topics/${t.id}`, "PATCH", { name });
       await load();
@@ -223,6 +291,7 @@ export default function PlanView({ planId }: { planId: number }) {
   }
 
   async function saveLesson(l: Lesson, patch: Partial<Lesson>) {
+    remember();
     setData((d) => (d ? { ...d, topics: d.topics.map((t) => ({ ...t, lessons: t.lessons.map((x) => (x.id === l.id ? { ...x, ...patch } : x)) })) } : d));
     try {
       await call(`/api/plan-lessons/${l.id}`, "PATCH", patch);
@@ -304,7 +373,7 @@ export default function PlanView({ planId }: { planId: number }) {
         {personalDraft && (
           <div className="flex flex-wrap items-center gap-3">
             <p className="text-sm text-muted">
-              סדרי את הנושאים, גררי שיעורים ממקום למקום, ופתחי שיעור כדי לשנות את הכותרת או את החומר היבש. כשהכול מוכן — מפעילים.
+              אפשר לסדר את הנושאים, לגרור שיעורים ממקום למקום, ולפתוח שיעור כדי לשנות את הכותרת או את החומר היבש. השינויים כאן נשמרים רק בעותק שלך. כשהכול מוכן — מפעילים.
             </p>
             <button type="button" className="btn btn-primary ms-auto" disabled={busy || lessonsTotal === 0} onClick={activate}>
               <Rocket size={16} strokeWidth={2} /> הפעלה ברצף
@@ -323,6 +392,42 @@ export default function PlanView({ planId }: { planId: number }) {
       </div>
 
       {/* פרטי הפריסה לעורכת קטלוג */}
+      {data.canEdit && isCatalog && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-white p-3 text-sm">
+          {editMode ? (
+            <>
+              <span className="text-coral">מצב עריכת הקטלוג: השינויים משפיעים על כל מי שיבחר בפריסה הזו בהמשך (עותקים שכבר נבחרו לא משתנים).</span>
+              <button type="button" className="btn btn-primary !py-1 ms-auto" onClick={() => setEditMode(false)}>
+                סיום עריכה
+              </button>
+            </>
+          ) : (
+            <>
+              <span className="text-muted">יש לך הרשאת עריכת פריסות. עריכה כאן משנה את הפריסה בקטלוג עצמו.</span>
+              <button
+                type="button"
+                className="btn btn-ghost !py-1 ms-auto"
+                onClick={() => window.confirm("לעבור למצב עריכת הקטלוג? שינויים ישפיעו על כל מי שיבחר בפריסה הזו בהמשך.") && setEditMode(true)}
+              >
+                עריכת הפריסה בקטלוג
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      {canEdit && (
+        <div className="mt-3 flex flex-wrap items-center gap-2" role="toolbar" aria-label="ביטול וחזרה">
+          <button type="button" className="btn btn-ghost !py-1 text-sm" disabled={undoStack.length === 0} onClick={undo} data-tip="ביטול השינוי האחרון (Ctrl+Z)">
+            <Undo2 size={16} strokeWidth={2} /> ביטול
+          </button>
+          <button type="button" className="btn btn-ghost !py-1 text-sm" disabled={redoStack.length === 0} onClick={redo} data-tip="החזרת השינוי שבוטל (Ctrl+Shift+Z)">
+            <Redo2 size={16} strokeWidth={2} /> חזרה
+          </button>
+          <button type="button" className="btn btn-ghost !py-1 text-sm" disabled={undoStack.length === 0} onClick={undoAll} data-tip="חזרה למצב שבו הפריסה נפתחה">
+            ביטול כל השינויים
+          </button>
+        </div>
+      )}
       {canEdit && isCatalog && <CatalogMeta plan={plan} onSave={saveMeta} onDelete={removePlan} />}
       {canEdit && personalDraft && (
         <div className="mt-2 flex justify-end">
@@ -519,7 +624,7 @@ function CatalogMeta({ plan, onSave, onDelete }: { plan: Plan; onSave: (patch: R
   );
   return (
     <details className="mt-3 rounded-2xl border border-line bg-white p-3 text-sm">
-      <summary className="cursor-pointer font-medium">פרטי הפריסה בקטלוג (עורכות)</summary>
+      <summary className="cursor-pointer font-medium">פרטי הפריסה בקטלוג</summary>
       <div className="mt-3 grid gap-2 md:grid-cols-2">
         {field("title", "שם הפריסה", true)}
         {field("description", "תיאור קצר", true)}

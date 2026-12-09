@@ -93,7 +93,7 @@ export default function PlansCatalog() {
           <CalendarRange size={24} strokeWidth={2} className="text-blue-dark" /> פריסות שנתיות
         </h1>
         {isEditor && (
-          <button type="button" className="btn btn-ghost ms-auto" onClick={createPlan} data-tip="הוספת פריסה חדשה לקטלוג (עורכות בלבד)">
+          <button type="button" className="btn btn-ghost ms-auto" onClick={createPlan} data-tip="הוספת פריסה חדשה לקטלוג (למי שיש הרשאת עריכת פריסות)">
             <Plus size={16} strokeWidth={2} /> פריסה חדשה
           </button>
         )}

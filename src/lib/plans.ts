@@ -40,7 +40,7 @@ async function loadPlan(planId: number): Promise<PlanRow> {
   return plan;
 }
 
-// קריאה: פריסה בקטלוג שפורסמה פתוחה לכל מורה; טיוטה — לעורכות; אישית — לבעלים בלבד.
+// קריאה: פריסה בקטלוג שפורסמה פתוחה לכל מורה; טיוטה — למי שיש לה הרשאת עריכת פריסות; אישית — לבעלים בלבד.
 async function readablePlan(planId: number, t: Teacher): Promise<PlanRow> {
   const plan = await loadPlan(planId);
   if (plan.scope === "personal") {
@@ -504,4 +504,30 @@ export async function migrateOldTemplates() {
     done.push({ from: r.group.id, plan: id, title: r.group.name });
   }
   return done;
+}
+
+// החלפת כל התוכן (נושאים ושיעורים) בבת אחת: משמש לביטול (undo) ולחזרה למצב קודם. המזהים מתחלפים.
+export async function replaceContent(planId: number, t: Teacher, input: PlanInput["topics"]) {
+  const db = await getDb();
+  const plan = await editablePlan(planId, t);
+  await db.transaction(async (tx) => {
+    await tx.delete(planTopics).where(eq(planTopics.planId, plan.id));
+    let lessonPos = 0;
+    for (let i = 0; i < input.length; i++) {
+      const [topic] = await tx.insert(planTopics).values({ planId: plan.id, position: i + 1, name: clip(input[i].name, 80) || `נושא ${i + 1}` }).returning();
+      for (const l of input[i].lessons) {
+        await tx.insert(planLessons).values({
+          planId: plan.id,
+          topicId: topic.id,
+          position: ++lessonPos,
+          title: clip(l.title, 200) || "שיעור",
+          goals: (l.goals ?? "").trim().slice(0, 4000),
+          background: (l.background ?? "").trim().slice(0, 20000),
+          kind: l.kind === "extension" ? "extension" : "core",
+          hours: opt(l.hours, 20),
+        });
+      }
+    }
+    await tx.update(plans).set({ updatedAt: new Date() }).where(eq(plans.id, plan.id));
+  });
 }

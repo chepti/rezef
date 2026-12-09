@@ -27,10 +27,10 @@ const create = z.object({
   textbook: z.string().max(120).nullish(),
 });
 
-// פריסה חדשה בקטלוג (עורכות בלבד), מתחילה כטיוטה עם נושא אחד.
+// פריסה חדשה בקטלוג (למי שיש הרשאת עריכת פריסות), מתחילה כטיוטה עם נושא אחד.
 export async function POST(req: Request) {
   return withTeacher(async (t) => {
-    if (!isPlanEditor(t)) throw new HttpError(403, "רק עורכות פריסות יכולות להוסיף לקטלוג");
+    if (!isPlanEditor(t)) throw new HttpError(403, "הוספה לקטלוג דורשת הרשאת עריכת פריסות");
     const body = await readJson(req, create);
     const id = await writePlan({ scope: "catalog", ownerTeacherId: t.id, status: "draft" }, { ...body, topics: [{ name: "נושא 1", lessons: [{ title: "שיעור 1" }] }] });
     return { id };
