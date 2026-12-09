@@ -18,7 +18,6 @@ type Group = {
   createdAt?: string;
 };
 
-type Template = { groupId: number; name: string; className: string | null; teacherName: string; topics: number; lessons: number };
 
 type GroupStat = {
   students: number;
@@ -139,18 +138,7 @@ export default function Dashboard() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [notice, setNotice] = useState("");
   const [terms, setTerms] = useState<{ classes: string[]; subjects: string[] }>({ classes: [], subjects: [] });
-  // ספריית הפריסות: נטענת כשפותחים את טופס הקבוצה החדשה.
-  const [templates, setTemplates] = useState<Template[] | null>(null);
-  const [templateId, setTemplateId] = useState("");
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (!creating || templates !== null) return;
-    fetch("/api/library")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d: { templates?: Template[] } | null) => setTemplates(d?.templates ?? []))
-      .catch(() => setTemplates([]));
-  }, [creating, templates]);
 
   useEffect(() => {
     // הרשימות מגיעות מחומר פתוח עצמו, כדי שהמחסן והתיוג האוטומטי יתאימו למונחים האמיתיים.
@@ -197,7 +185,7 @@ export default function Dashboard() {
     load();
   }, []);
 
-  async function create(e: React.FormEvent) {
+  async function create(e: React.FormEvent, thenPlan = false) {
     e.preventDefault();
     if (!name.trim() || busy) return;
     setBusy(true);
@@ -211,22 +199,12 @@ export default function Dashboard() {
       setError("לא הצלחנו ליצור את הקבוצה");
       return;
     }
-    if (templateId) {
+    if (thenPlan) {
       const { group } = (await res.json()) as { group: Group };
-      const applied = await fetch(`/api/groups/${group.id}/apply-template`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ template: Number(templateId) }),
-      });
-      setBusy(false);
-      if (applied.ok) {
-        window.location.href = `/g/${group.id}`;
-        return;
-      }
-      setError("הקבוצה נוצרה, אבל הפריסה לא הוחלה. אפשר להחיל אותה מתוך הרצף.");
+      window.location.href = `/plans?group=${group.id}`;
+      return;
     }
     setBusy(false);
-    setTemplateId("");
     setName("");
     setClassName("");
     setSubjectName("");
@@ -308,24 +286,12 @@ export default function Dashboard() {
             </p>
             <TagInput value={tags} onChange={setTags} />
           </div>
-          {templates && templates.length > 0 && (
-            <label className="md:col-span-4 flex flex-col gap-1.5">
-              <span className="text-sm text-muted" data-tip="נושאים, שיעורים ורקע למורה לכל שבוע, עם תאריך לכל שיעור. העתקה שלך: אפשר לשנות הכל">
-                להתחיל מפריסה מוכנה
-              </span>
-              <select className="field" value={templateId} onChange={(e) => setTemplateId(e.target.value)}>
-                <option value="">רצף ריק</option>
-                {templates.map((t) => (
-                  <option key={t.groupId} value={t.groupId}>
-                    {t.name} · {t.lessons} שבועות · {t.teacherName}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
           <div className="md:col-span-4 flex gap-2">
             <button className="btn btn-primary" type="submit" disabled={busy}>
               {busy ? "יוצרים…" : "יצירה"}
+            </button>
+            <button className="btn btn-ghost" type="button" disabled={busy} onClick={(e) => create(e, true)} data-tip="הנושאים, השיעורים והחומר היבש לכל שיעור, לפי תחום הדעת והשכבה. אפשר לשנות הכל לפני ההפעלה">
+              יצירה ובחירת פריסה שנתית
             </button>
             <button className="btn btn-ghost" type="button" onClick={() => setCreating(false)}>
               ביטול

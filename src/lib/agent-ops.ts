@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { eq } from "drizzle-orm";
+import { getDb, tables } from "@/db";
 import {
   addCrossLinks,
   addLesson,
@@ -14,7 +16,7 @@ import {
   updateLessonItem,
   updateTopic,
 } from "./board";
-import { applyTemplate, listTemplates } from "./library";
+import { activatePlan, adoptPlan, listCatalog } from "./plans";
 import { applyPace } from "./pace";
 import { setLessonOpen } from "./student";
 import { addImageToLesson } from "./uploads";
@@ -85,6 +87,12 @@ export class Workspace {
   dirty() {
     this.board = null;
   }
+  async teacher() {
+    const db = await getDb();
+    const [t] = await db.select().from(tables.teachers).where(eq(tables.teachers.id, this.teacherId)).limit(1);
+    if (!t) throw new HttpError(404, "המורה לא נמצאה");
+    return t;
+  }
   async topic(ref: unknown) {
     const b = await this.get();
     return pick("נושא", ref, b.topics.map((t) => ({ id: t.id, title: t.name })));
@@ -144,7 +152,7 @@ const opSchema = z.discriminatedUnion("op", [
   }),
   z.object({ op: z.literal("set_here"), lesson: refSchema }),
   z.object({ op: z.literal("auto_reveal"), on: z.boolean() }),
-  z.object({ op: z.literal("apply_template"), template: refSchema }),
+  z.object({ op: z.literal("apply_plan"), plan: refSchema }),
   z.object({ op: z.literal("delete_lesson"), lesson: refSchema }),
   z.object({ op: z.literal("open_lesson"), lesson: refSchema, open: z.boolean() }),
   z.object({ op: z.literal("add_links"), lesson: refSchema, urls, titles: z.record(z.string(), z.string().max(200)).optional(), index: z.number().int().min(0).optional(), ...itemFields }),
@@ -237,12 +245,14 @@ async function run(ws: Workspace, op: AgentOp): Promise<Record<string, unknown>>
       ws.dirty();
       return { auto_reveal: op.on };
     }
-    case "apply_template": {
-      const all = await listTemplates();
-      const t = pick("פריסה", op.template, all.map((x) => ({ id: x.groupId, title: x.name, where: x.teacherName })));
-      const res = await applyTemplate(t.id, ws.groupId, tid);
+    case "apply_plan": {
+      const { plans: all } = await listCatalog(await ws.teacher(), {});
+      const p = pick("פריסה", op.plan, all.map((x) => ({ id: x.id, title: x.title, where: [x.subject, x.grade].filter(Boolean).join(" ") })));
+      const teacher = await ws.teacher();
+      const { planId } = await adoptPlan(p.id, ws.groupId, teacher, { replace: true });
+      const res = await activatePlan(planId, teacher);
       ws.dirty();
-      return { template: t.title, ...res };
+      return { plan: p.title, ...res };
     }
     case "delete_lesson": {
       const l = await ws.lesson(op.lesson);

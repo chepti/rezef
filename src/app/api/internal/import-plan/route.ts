@@ -22,6 +22,9 @@ const schema = z
     ownerTeacherId: z.number().int().positive().optional(),
     name: z.string().max(120).optional(),
     className: z.string().max(20).optional(),
+    grade: z.string().max(30).optional(),
+    sector: z.string().max(40).optional(),
+    textbook: z.string().max(120).optional(),
   })
   .refine((b) => b.ownerWpUserId || b.ownerTeacherId, "חסר בעלים");
 
@@ -47,7 +50,7 @@ export async function POST(req: NextRequest) {
     const res = await fetch(url, { signal: AbortSignal.timeout(20000) });
     if (!res.ok) throw new HttpError(502, `הורדת הפריסה נכשלה (${res.status})`);
     const data = parsePlanJs(await res.text());
-    return Response.json(await importPlan(data, owner.id, { name: body.name, className: body.className }));
+    return Response.json(await importPlan(data, owner.id, { name: body.name, className: body.className, grade: body.grade, sector: body.sector, textbook: body.textbook, sourceUrl: body.url }));
   } catch (e) {
     if (e instanceof HttpError) return Response.json({ error: e.message }, { status: e.status });
     console.error(e);

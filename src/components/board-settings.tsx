@@ -6,7 +6,7 @@ import TagInput from "./tag-input";
 import type { Terms } from "./board-publish";
 import type { Topic } from "./board-topics";
 import GroupMembers from "./board-members";
-import LibraryPicker from "./board-library";
+import Link from "next/link";
 
 export type SettingsGroup = {
   id: number;
@@ -193,8 +193,6 @@ export default function GroupSettings({
   lessonCounts,
   shared,
   autoReveal,
-  canTemplate,
-  isTemplate,
   digest,
   onSaved,
   onTopicsChanged,
@@ -206,8 +204,6 @@ export default function GroupSettings({
   lessonCounts: Record<number, number>;
   shared: boolean;
   autoReveal: boolean;
-  canTemplate: boolean;
-  isTemplate: boolean;
   digest: boolean;
   onSaved: () => void;
   onTopicsChanged: () => void;
@@ -221,7 +217,6 @@ export default function GroupSettings({
   const [error, setError] = useState("");
   const [isShared, setIsShared] = useState(shared);
   const [reveal, setReveal] = useState(autoReveal);
-  const [template, setTemplate] = useState(isTemplate);
   const [weekly, setWeekly] = useState(digest);
 
   // מתג שנשמר מיד: מעדכן את המסך, ומחזיר אחורה אם השמירה נכשלה.
@@ -319,14 +314,6 @@ export default function GroupSettings({
           text="השיעור של השבוע הקרוב בכל קבוצה, עם כמה המלצות מהמאגר. ההגדרה חלה על כל הקבוצות שלך."
           onToggle={() => flip(setWeekly, !weekly, () => call("/api/me/digest", "POST", { on: !weekly }))}
         />
-        {canTemplate && (
-          <SwitchRow
-            on={template}
-            label="פריסה לספרייה"
-            text="הרצף יוצע למורים כפריסה מוכנה: הנושאים, השיעורים והרקע למורה מועתקים אליהם, בלי פריטי המדיה. מתאים לקבוצה בלי תלמידים."
-            onToggle={() => flip(setTemplate, !template, () => call(`/api/groups/${group.id}/template`, "POST", { template: !template }))}
-          />
-        )}
         {error && <p className="md:col-span-2 text-sm text-coral">{error}</p>}
         <div className="md:col-span-2 flex gap-2">
           <button className="btn btn-primary" type="submit" disabled={busy}>
@@ -358,7 +345,11 @@ export default function GroupSettings({
       </section>
 
       <GroupMembers groupId={group.id} />
-      <LibraryPicker groupId={group.id} onApplied={onTopicsChanged} />
+      <section aria-label="פריסה שנתית" className="lg:col-span-2 rounded-2xl bg-page p-3 text-sm">
+        <Link href={`/plans?group=${group.id}`} className="btn btn-ghost">
+          בחירת פריסה שנתית מהקטלוג
+        </Link>
+      </section>
     </div>
   );
 }

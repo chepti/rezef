@@ -3,7 +3,7 @@ import { appUrl } from "@/lib/auth";
 import { helpDoc } from "@/lib/agent-help";
 import { compactState, envelopeSchema, groupsOverview, resolveGroup, runOps, Workspace, AgentError } from "@/lib/agent-ops";
 import { teacherForKey } from "@/lib/agent-keys";
-import { listTemplates } from "@/lib/library";
+import { listCatalog } from "@/lib/plans";
 import { errorResponse, HttpError, keyFromHeaders, requireTeacher, type Teacher } from "@/lib/session";
 
 // ממשק לסוכנים. help פתוח; כל השאר דורש מפתח (X-Key / Bearer / ?key=) או כניסה רגילה של המורה.
@@ -32,9 +32,10 @@ export async function GET(req: Request) {
     if (action === "help") return json(helpDoc(appUrl(req)));
     const teacher = await teacherFor(url);
     if (action === "groups") return json({ groups: await groupsOverview(teacher.id) });
-    if (action === "library") {
-      const all = await listTemplates();
-      return json({ templates: all.map((t) => ({ id: t.groupId, name: t.name, class: t.className ?? undefined, lessons: t.lessons, topics: t.topics, by: t.teacherName })) });
+    if (action === "plans" || action === "library") {
+      const sp = url.searchParams;
+      const { plans, facets } = await listCatalog(teacher, { subject: sp.get("subject") ?? undefined, grade: sp.get("grade") ?? undefined, sector: sp.get("sector") ?? undefined, textbook: sp.get("textbook") ?? undefined, q: sp.get("q") ?? undefined });
+      return json({ plans: plans.map((p) => ({ id: p.id, title: p.title, subject: p.subject ?? undefined, grade: p.grade ?? undefined, sector: p.sector ?? undefined, textbook: p.textbook ?? undefined, topics: p.topics, lessons: p.lessons })), filters: facets });
     }
     if (action === "state") {
       const ref = url.searchParams.get("group");

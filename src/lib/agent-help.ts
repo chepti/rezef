@@ -25,7 +25,7 @@ export function helpDoc(origin: string) {
       help: `GET ${api}?action=help — המסמך הזה (ללא מפתח)`,
       groups: `GET ${api}?action=groups — רשימת הקבוצות של המורה (id, name)`,
       state: `GET ${api}?action=state&group=<id או חלק מהשם> — תמונת מצב קומפקטית: נושאים, שיעורים, פריטים עם מזהים. group אפשר להשמיט כשיש קבוצה אחת`,
-      library: `GET ${api}?action=library — פריסות מוכנות בספרייה (id, name, lessons), להחלה עם apply_template`,
+      library: `GET ${api}?action=plans — פריסות מוכנות בספרייה (id, name, lessons), להחלה עם apply_plan`,
       ops: `POST ${api}?action=ops — גוף JSON: {"group":..., "stop_on_error":false, "ops":[...]} עד ${MAX_OPS} פעולות. כל פעולה מדווחת לחוד ב-results; כשל אחד לא עוצר את האחרות`,
     },
     addressing: {
@@ -40,7 +40,7 @@ export function helpDoc(origin: string) {
       update_lesson: { fields: { lesson: "ref", topic_of_lesson: "ref לנושא, לצמצום כשכמה שיעורים באותו שם", title: "", goals: "", recap: "", move_to_topic: "ref", index: "מיקום בנושא", extension: "true = שיעור הרחבה (תופס שבוע, אפשר לדלג)", skipped: "true = דילוג: השיעור לא תופס שבוע בקצב" } },
       set_here: { fields: { lesson: "ref" }, note: "\"אנחנו כאן\": השיעור נקבע לשבוע הנוכחי, וכל השאר מתפרסים ממנו (שיעור לשבוע, בלי חופשות)" },
       auto_reveal: { fields: { on: "true/false" }, note: "חשיפה אוטומטית: מהשבוע הזה, כל שיעור נפתח לתלמידים בתחילת השבוע שלו" },
-      apply_template: { fields: { template: "ref לפריסה מהספרייה (מזהה או חלק מהשם)" }, note: "העתקה נקייה של נושאים, שיעורים ורקע למורה. ברצף חדש וריק מחליפה אותו; אחרת נוספת בסוף. רשימת הפריסות: ?action=library" },
+      apply_plan: { fields: { template: "ref לפריסה מהספרייה (מזהה או חלק מהשם)" }, note: "העתקה נקייה של נושאים, שיעורים ורקע למורה. ברצף חדש וריק מחליפה אותו; אחרת נוספת בסוף. רשימת הפריסות: ?action=plans" },
       delete_lesson: { fields: { lesson: "ref" }, note: "הפריטים נשארים אצל המורה ב\"שלי\"; הגשות תלמידים לשיעור נמחקות. לא למחוק בלי בקשה מפורשת" },
       open_lesson: { fields: { lesson: "ref", open: "true/false — פתיחת השיעור לתלמידים" } },
       add_links: { fields: { lesson: "ref", urls: "מערך כתובות (עד 30)", titles: "אופציונלי: אובייקט {\"<כתובת>\":\"כותרת\"} לשם וקישור יחד", index: "מיקום (אופציונלי)", ...itemFields }, note: "השדות של הפריט חלים על כל הפריטים שנוצרו בפעולה. כותרות של Canva וסרקוני לא נשלפות (האתרים חוסמים), ולכן כדאי לשלוח titles; אפשר גם update_item עם title אחר כך" },

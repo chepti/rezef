@@ -1,0 +1,541 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+import { ArrowRight, ChevronDown, ChevronUp, GripVertical, Plus, Rocket, Trash2 } from "lucide-react";
+
+type Lesson = { id: number; title: string; goals: string; background: string; kind: string; hours: string | null };
+type Topic = { id: number; name: string; lessons: Lesson[] };
+type Plan = {
+  id: number;
+  scope: "catalog" | "personal";
+  title: string;
+  description: string;
+  subject: string | null;
+  grade: string | null;
+  sector: string | null;
+  textbook: string | null;
+  status: string;
+  groupId: number | null;
+  activatedAt: string | null;
+  ownerName?: string;
+};
+type Full = { plan: Plan; canEdit: boolean; topics: Topic[] };
+type Group = { id: number; name: string; className: string | null };
+type Drag = { type: "lesson" | "topic"; id: number } | null;
+
+async function call(path: string, method: string, body?: unknown) {
+  const res = await fetch(path, { method, cache: "no-store", headers: body ? { "content-type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data.error ?? "הפעולה נכשלה"), { status: res.status });
+  return data;
+}
+
+const structureOf = (topics: Topic[]) => topics.map((t) => ({ topicId: t.id, lessonIds: t.lessons.map((l) => l.id) }));
+
+// תצוגה ועריכה של פריסה שנתית: בקטלוג — תצוגה מקדימה ובחירה; פריסה אישית — עריכה (סדר נושאים, העברת שיעורים) והפעלה ברצף.
+export default function PlanView({ planId }: { planId: number }) {
+  const router = useRouter();
+  const search = useSearchParams();
+  const groupParam = search.get("group");
+  const [data, setData] = useState<Full | null>(null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [drag, setDrag] = useState<Drag>(null);
+  const [openLesson, setOpenLesson] = useState<number | null>(null);
+  const [groups, setGroups] = useState<Group[]>([]);
+  const [groupId, setGroupId] = useState(groupParam ?? "");
+  const [existing, setExisting] = useState<{ id: number; title: string } | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setData(await call(`/api/plans/${planId}`, "GET"));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "הטעינה נכשלה");
+    }
+  }, [planId]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    load();
+  }, [load]);
+
+  useEffect(() => {
+    fetch("/api/groups")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { groups?: Group[] } | null) => setGroups(d?.groups ?? []))
+      .catch(() => {});
+  }, []);
+
+  if (error) return <p className="p-10 text-coral" role="alert">{error}</p>;
+  if (!data) return <p className="p-10 text-muted">טוענים…</p>;
+
+  const { plan, canEdit, topics } = data;
+  const isCatalog = plan.scope === "catalog";
+  const personalDraft = !isCatalog && !plan.activatedAt;
+  const lessonsTotal = topics.reduce((n, t) => n + t.lessons.length, 0);
+
+  async function persist(next: Topic[]) {
+    setData((d) => (d ? { ...d, topics: next } : d));
+    try {
+      await call(`/api/plans/${planId}/structure`, "PUT", { structure: structureOf(next) });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "השמירה נכשלה");
+      load();
+    }
+  }
+
+  const clone = () => topics.map((t) => ({ ...t, lessons: [...t.lessons] }));
+
+  function moveLesson(lessonId: number, toTopicId: number, beforeLessonId: number | null) {
+    const next = clone();
+    let moved: Lesson | undefined;
+    for (const t of next) {
+      const i = t.lessons.findIndex((l) => l.id === lessonId);
+      if (i >= 0) [moved] = t.lessons.splice(i, 1);
+    }
+    const target = next.find((t) => t.id === toTopicId);
+    if (!moved || !target) return;
+    const at = beforeLessonId ? target.lessons.findIndex((l) => l.id === beforeLessonId) : -1;
+    target.lessons.splice(at < 0 ? target.lessons.length : at, 0, moved);
+    persist(next);
+  }
+
+  function moveTopic(topicId: number, beforeTopicId: number | null) {
+    const next = clone();
+    const i = next.findIndex((t) => t.id === topicId);
+    if (i < 0) return;
+    const [moved] = next.splice(i, 1);
+    const at = beforeTopicId ? next.findIndex((t) => t.id === beforeTopicId) : -1;
+    next.splice(at < 0 ? next.length : at, 0, moved);
+    persist(next);
+  }
+
+  // כפתורי חץ: חלופה לגרירה (מגע, מקלדת). שיעור בקצה נושא עובר לנושא השכן.
+  function stepLesson(topicIdx: number, lessonIdx: number, dir: -1 | 1) {
+    const next = clone();
+    const from = next[topicIdx].lessons;
+    const target = lessonIdx + dir;
+    if (target >= 0 && target < from.length) {
+      [from[lessonIdx], from[target]] = [from[target], from[lessonIdx]];
+    } else {
+      const other = next[topicIdx + dir];
+      if (!other) return;
+      const [l] = from.splice(lessonIdx, 1);
+      if (dir === -1) other.lessons.push(l);
+      else other.lessons.unshift(l);
+    }
+    persist(next);
+  }
+
+  function stepTopic(i: number, dir: -1 | 1) {
+    const next = clone();
+    if (i + dir < 0 || i + dir >= next.length) return;
+    [next[i], next[i + dir]] = [next[i + dir], next[i]];
+    persist(next);
+  }
+
+  function removeLesson(topicIdx: number, lessonId: number) {
+    if (!window.confirm("להסיר את השיעור מהפריסה?")) return;
+    const next = clone();
+    next[topicIdx].lessons = next[topicIdx].lessons.filter((l) => l.id !== lessonId);
+    persist(next);
+  }
+
+  function removeTopic(topicIdx: number) {
+    const t = topics[topicIdx];
+    if (!window.confirm(`להסיר את הנושא "${t.name}"${t.lessons.length ? ` ואת ${t.lessons.length} השיעורים שבו` : ""}?`)) return;
+    persist(clone().filter((_, i) => i !== topicIdx));
+  }
+
+  async function act(fn: () => Promise<void>) {
+    setBusy(true);
+    setNotice("");
+    try {
+      await fn();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "הפעולה נכשלה");
+    }
+    setBusy(false);
+  }
+
+  async function adopt(replace = false) {
+    if (!groupId) return setNotice("צריך לבחור קבוצה");
+    await act(async () => {
+      try {
+        const { planId: mine } = await call(`/api/groups/${groupId}/plan`, "POST", { planId, replace });
+        router.push(`/plans/${mine}?group=${groupId}`);
+      } catch (e) {
+        if ((e as { status?: number }).status === 409) {
+          const { plans } = await call(`/api/groups/${groupId}/plan`, "GET");
+          const open = (plans as Array<{ id: number; title: string; activatedAt: string | null }>).find((p) => !p.activatedAt);
+          if (open) return setExisting(open);
+        }
+        throw e;
+      }
+    });
+  }
+
+  async function activate() {
+    if (!window.confirm("להפעיל את הפריסה? היא תתלבש ברצף של הקבוצה, ולא יהיה אפשר לערוך אותה כאן יותר (את הרצף עצמו תמשיכי לערוך כרגיל).")) return;
+    await act(async () => {
+      const r = await call(`/api/plans/${planId}/activate`, "POST");
+      router.push(`/g/${r.groupId}`);
+    });
+  }
+
+  async function saveMeta(patch: Record<string, unknown>) {
+    try {
+      await call(`/api/plans/${planId}`, "PATCH", patch);
+      load();
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "השמירה נכשלה");
+    }
+  }
+
+  async function addTopic() {
+    const name = window.prompt("שם הנושא");
+    if (!name?.trim()) return;
+    await act(async () => {
+      await call(`/api/plans/${planId}/topics`, "POST", { name });
+      await load();
+    });
+  }
+
+  async function addLesson(topicId: number) {
+    const title = window.prompt("כותרת השיעור");
+    if (!title?.trim()) return;
+    await act(async () => {
+      await call(`/api/plan-topics/${topicId}/lessons`, "POST", { title });
+      await load();
+    });
+  }
+
+  async function renameTopic(t: Topic) {
+    const name = window.prompt("שם הנושא", t.name);
+    if (!name?.trim() || name.trim() === t.name) return;
+    await act(async () => {
+      await call(`/api/plan-topics/${t.id}`, "PATCH", { name });
+      await load();
+    });
+  }
+
+  async function saveLesson(l: Lesson, patch: Partial<Lesson>) {
+    setData((d) => (d ? { ...d, topics: d.topics.map((t) => ({ ...t, lessons: t.lessons.map((x) => (x.id === l.id ? { ...x, ...patch } : x)) })) } : d));
+    try {
+      await call(`/api/plan-lessons/${l.id}`, "PATCH", patch);
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "השמירה נכשלה");
+    }
+  }
+
+  async function removePlan() {
+    if (!window.confirm(isCatalog ? "למחוק את הפריסה מהקטלוג?" : "להסיר את הפריסה שלך? הרצף לא ישתנה.")) return;
+    await act(async () => {
+      await call(`/api/plans/${planId}`, "DELETE");
+      router.push(isCatalog ? "/plans" : plan.groupId ? `/g/${plan.groupId}` : "/");
+    });
+  }
+
+  const back = isCatalog ? `/plans${groupParam ? `?group=${groupParam}` : ""}` : plan.groupId ? `/g/${plan.groupId}` : "/";
+  const tags = [plan.subject, plan.grade && `כיתה ${plan.grade}`, plan.sector, plan.textbook].filter(Boolean) as string[];
+
+  return (
+    <div className="mx-auto max-w-4xl px-5 py-6">
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <Link href={back} className="btn btn-ghost !py-1.5">
+          <ArrowRight size={18} strokeWidth={2} /> {isCatalog ? "לקטלוג" : "לרצף"}
+        </Link>
+        <span className="text-sm text-muted">
+          {isCatalog ? "פריסה בקטלוג" : plan.activatedAt ? "הפריסה שלך — הופעלה" : "הפריסה שלך — בעריכה"}
+          {plan.ownerName && isCatalog ? ` · ${plan.ownerName}` : ""}
+        </span>
+      </div>
+
+      <h1 className="text-2xl font-extrabold leading-snug">{plan.title}</h1>
+      <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
+        {tags.map((t) => (
+          <span key={t} className="rounded-full bg-blue-soft px-2.5 py-0.5 text-blue-dark">
+            {t}
+          </span>
+        ))}
+        <span className="rounded-full bg-page px-2.5 py-0.5 text-muted">
+          {topics.length} נושאים · {lessonsTotal} שיעורים
+        </span>
+      </div>
+      {plan.description && <p className="mt-2 text-sm text-muted">{plan.description}</p>}
+
+      {/* פעולה ראשית לפי מצב */}
+      <div className="mt-4 rounded-2xl bg-page p-4">
+        {isCatalog && (
+          <div className="flex flex-wrap items-center gap-2">
+            {groupParam ? (
+              <span className="text-sm">הפריסה תיבחר לקבוצה: {groups.find((g) => String(g.id) === groupParam)?.name ?? "…"}</span>
+            ) : (
+              <select className="field !w-auto" value={groupId} onChange={(e) => setGroupId(e.target.value)} aria-label="קבוצה">
+                <option value="">לאיזו קבוצה?</option>
+                {groups.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                    {g.className ? ` · ${g.className}` : ""}
+                  </option>
+                ))}
+              </select>
+            )}
+            <button type="button" className="btn btn-primary" disabled={busy || !groupId} onClick={() => adopt(false)} data-tip="נוצר עותק אישי שאפשר לסדר ולשנות לפני שמפעילים">
+              בחירת הפריסה
+            </button>
+            {groups.length === 0 && <Link href="/" className="text-sm text-blue-dark underline">אין עדיין קבוצה? יוצרים אחת בדף הבית</Link>}
+          </div>
+        )}
+        {existing && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-sm" role="alert">
+            <span>לקבוצה כבר יש פריסה בעריכה: {existing.title}.</span>
+            <Link href={`/plans/${existing.id}?group=${groupId}`} className="btn btn-ghost !py-1">
+              להמשיך בה
+            </Link>
+            <button type="button" className="btn btn-ghost !py-1 text-coral" onClick={() => adopt(true)}>
+              להחליף בפריסה הזו
+            </button>
+          </div>
+        )}
+        {personalDraft && (
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-sm text-muted">
+              סדרי את הנושאים, גררי שיעורים ממקום למקום, ופתחי שיעור כדי לשנות את הכותרת או את החומר היבש. כשהכול מוכן — מפעילים.
+            </p>
+            <button type="button" className="btn btn-primary ms-auto" disabled={busy || lessonsTotal === 0} onClick={activate}>
+              <Rocket size={16} strokeWidth={2} /> הפעלה ברצף
+            </button>
+          </div>
+        )}
+        {!isCatalog && plan.activatedAt && (
+          <p className="text-sm">
+            הפריסה הופעלה ברצף.{" "}
+            <Link href={`/g/${plan.groupId}`} className="text-blue-dark underline">
+              למעבר לרצף
+            </Link>
+          </p>
+        )}
+        {notice && <p className="mt-2 text-sm text-coral" role="status">{notice}</p>}
+      </div>
+
+      {/* פרטי הפריסה לעורכת קטלוג */}
+      {canEdit && isCatalog && <CatalogMeta plan={plan} onSave={saveMeta} onDelete={removePlan} />}
+      {canEdit && personalDraft && (
+        <div className="mt-2 flex justify-end">
+          <button type="button" className="btn btn-ghost !py-1 text-sm" onClick={removePlan}>
+            הסרת הפריסה שלי
+          </button>
+        </div>
+      )}
+
+      <ol className="mt-5 flex flex-col gap-3">
+        {topics.map((t, ti) => (
+          <li
+            key={t.id}
+            className={`rounded-2xl border bg-white ${drag?.type === "topic" && drag.id === t.id ? "opacity-50" : ""} border-line`}
+            onDragOver={(e) => canEdit && drag && e.preventDefault()}
+            onDrop={(e) => {
+              if (!canEdit || !drag) return;
+              e.preventDefault();
+              if (drag.type === "topic") moveTopic(drag.id, t.id);
+              else moveLesson(drag.id, t.id, null);
+              setDrag(null);
+            }}
+          >
+            <div className="flex items-center gap-1.5 border-b border-line px-3 py-2">
+              {canEdit && (
+                <span
+                  draggable
+                  onDragStart={() => setDrag({ type: "topic", id: t.id })}
+                  onDragEnd={() => setDrag(null)}
+                  className="cursor-grab text-muted"
+                  data-tip="גרירה לשינוי סדר הנושאים"
+                  aria-hidden
+                >
+                  <GripVertical size={18} strokeWidth={2} />
+                </span>
+              )}
+              <h2 className="text-base font-bold">{t.name}</h2>
+              <span className="text-xs text-muted">{t.lessons.length} שיעורים</span>
+              {canEdit && (
+                <span className="ms-auto flex items-center gap-0.5">
+                  <button type="button" className="btn-icon" aria-label="העברת הנושא למעלה" disabled={ti === 0} onClick={() => stepTopic(ti, -1)}>
+                    <ChevronUp size={16} strokeWidth={2} />
+                  </button>
+                  <button type="button" className="btn-icon" aria-label="העברת הנושא למטה" disabled={ti === topics.length - 1} onClick={() => stepTopic(ti, 1)}>
+                    <ChevronDown size={16} strokeWidth={2} />
+                  </button>
+                  <button type="button" className="btn btn-ghost !px-2 !py-0.5 text-xs" onClick={() => renameTopic(t)}>
+                    שינוי שם
+                  </button>
+                  <button type="button" className="btn-icon" aria-label="הסרת הנושא" onClick={() => removeTopic(ti)}>
+                    <Trash2 size={16} strokeWidth={2} />
+                  </button>
+                </span>
+              )}
+            </div>
+            <ul className="flex flex-col py-1">
+              {t.lessons.map((l, li) => (
+                <li
+                  key={l.id}
+                  className={drag?.type === "lesson" && drag.id === l.id ? "opacity-40" : ""}
+                  onDragOver={(e) => canEdit && drag?.type === "lesson" && e.preventDefault()}
+                  onDrop={(e) => {
+                    if (!canEdit || drag?.type !== "lesson") return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    moveLesson(drag.id, t.id, l.id);
+                    setDrag(null);
+                  }}
+                >
+                  <div className="flex items-center gap-1.5 px-3 py-1.5 hover:bg-page">
+                    {canEdit && (
+                      <span draggable onDragStart={() => setDrag({ type: "lesson", id: l.id })} onDragEnd={() => setDrag(null)} className="cursor-grab text-muted" aria-hidden>
+                        <GripVertical size={16} strokeWidth={2} />
+                      </span>
+                    )}
+                    <button type="button" className="flex-1 text-start" aria-expanded={openLesson === l.id} onClick={() => setOpenLesson(openLesson === l.id ? null : l.id)}>
+                      {l.title}
+                      {l.kind === "extension" && <span className="ms-2 rounded-full bg-page px-2 text-[0.7rem] text-muted">הרחבה</span>}
+                      {l.hours && <span className="ms-2 text-xs text-muted">{l.hours} שעות</span>}
+                    </button>
+                    {canEdit && (
+                      <span className="flex items-center gap-0.5">
+                        <button type="button" className="btn-icon" aria-label="העברת השיעור למעלה" disabled={ti === 0 && li === 0} onClick={() => stepLesson(ti, li, -1)}>
+                          <ChevronUp size={16} strokeWidth={2} />
+                        </button>
+                        <button type="button" className="btn-icon" aria-label="העברת השיעור למטה" disabled={ti === topics.length - 1 && li === t.lessons.length - 1} onClick={() => stepLesson(ti, li, 1)}>
+                          <ChevronDown size={16} strokeWidth={2} />
+                        </button>
+                        <button type="button" className="btn-icon" aria-label="הסרת השיעור" onClick={() => removeLesson(ti, l.id)}>
+                          <Trash2 size={16} strokeWidth={2} />
+                        </button>
+                      </span>
+                    )}
+                  </div>
+                  {openLesson === l.id && <LessonPanel lesson={l} canEdit={canEdit} onSave={(patch) => saveLesson(l, patch)} />}
+                </li>
+              ))}
+              {t.lessons.length === 0 && <li className="px-3 py-2 text-sm text-muted">אין שיעורים. אפשר לגרור לכאן שיעור.</li>}
+            </ul>
+            {canEdit && (
+              <div className="border-t border-line px-3 py-1.5">
+                <button type="button" className="btn btn-ghost !py-0.5 text-sm" onClick={() => addLesson(t.id)}>
+                  <Plus size={14} strokeWidth={2} /> שיעור
+                </button>
+              </div>
+            )}
+          </li>
+        ))}
+      </ol>
+      {canEdit && (
+        <button type="button" className="btn btn-ghost mt-3" onClick={addTopic}>
+          <Plus size={16} strokeWidth={2} /> נושא חדש
+        </button>
+      )}
+    </div>
+  );
+}
+
+function LessonPanel({ lesson, canEdit, onSave }: { lesson: Lesson; canEdit: boolean; onSave: (patch: Partial<Lesson>) => void }) {
+  const [title, setTitle] = useState(lesson.title);
+  const [goals, setGoals] = useState(lesson.goals);
+  const [background, setBackground] = useState(lesson.background);
+  const [hours, setHours] = useState(lesson.hours ?? "");
+
+  if (!canEdit) {
+    return (
+      <div className="mx-3 mb-2 flex flex-col gap-2 rounded-xl bg-page p-3 text-sm">
+        {lesson.goals && (
+          <div>
+            <p className="mb-0.5 font-medium">מה נלמד</p>
+            <p className="whitespace-pre-line text-muted">{lesson.goals}</p>
+          </div>
+        )}
+        {lesson.background ? (
+          <div>
+            <p className="mb-0.5 font-medium">חומר יבש למורה</p>
+            <p className="whitespace-pre-line text-muted">{lesson.background}</p>
+          </div>
+        ) : (
+          !lesson.goals && <p className="text-muted">אין פירוט לשיעור הזה.</p>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className="mx-3 mb-2 grid gap-2 rounded-xl bg-page p-3 text-sm">
+      <label className="flex flex-col gap-1">
+        <span className="text-muted">כותרת</span>
+        <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} onBlur={() => title.trim() && title !== lesson.title && onSave({ title })} />
+      </label>
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="flex items-center gap-2">
+          <span className="text-muted">שעות</span>
+          <input className="field !w-20" value={hours} onChange={(e) => setHours(e.target.value)} onBlur={() => hours !== (lesson.hours ?? "") && onSave({ hours: hours.trim() || null })} />
+        </label>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={lesson.kind === "extension"} onChange={(e) => onSave({ kind: e.target.checked ? "extension" : "core" })} />
+          <span data-tip="שיעור הרחבה או רשות: אפשר לדלג עליו בלי לפגוע בחומר החובה">שיעור הרחבה</span>
+        </label>
+      </div>
+      <label className="flex flex-col gap-1">
+        <span className="text-muted">מה נלמד (שורה לכל נקודה)</span>
+        <textarea className="field min-h-20" value={goals} onChange={(e) => setGoals(e.target.value)} onBlur={() => goals !== lesson.goals && onSave({ goals })} />
+      </label>
+      <label className="flex flex-col gap-1">
+        <span className="text-muted" data-tip="רקע למורה: מה אמור להילמד בשיעור, מושגים, תפיסות שגויות. נכנס לרצף כפריט רקע">
+          חומר יבש למורה
+        </span>
+        <textarea className="field min-h-40" value={background} onChange={(e) => setBackground(e.target.value)} onBlur={() => background !== lesson.background && onSave({ background })} />
+      </label>
+    </div>
+  );
+}
+
+function CatalogMeta({ plan, onSave, onDelete }: { plan: Plan; onSave: (patch: Record<string, unknown>) => void; onDelete: () => void }) {
+  const [v, setV] = useState({
+    title: plan.title,
+    description: plan.description,
+    subject: plan.subject ?? "",
+    grade: plan.grade ?? "",
+    sector: plan.sector ?? "",
+    textbook: plan.textbook ?? "",
+  });
+  const field = (key: keyof typeof v, label: string, wide = false) => (
+    <label className={`flex flex-col gap-1 ${wide ? "md:col-span-2" : ""}`}>
+      <span className="text-muted">{label}</span>
+      <input
+        className="field"
+        value={v[key]}
+        onChange={(e) => setV({ ...v, [key]: e.target.value })}
+        onBlur={() => v[key] !== (plan[key] ?? "") && onSave({ [key]: key === "title" || key === "description" ? v[key] : v[key].trim() || null })}
+      />
+    </label>
+  );
+  return (
+    <details className="mt-3 rounded-2xl border border-line bg-white p-3 text-sm">
+      <summary className="cursor-pointer font-medium">פרטי הפריסה בקטלוג (עורכות)</summary>
+      <div className="mt-3 grid gap-2 md:grid-cols-2">
+        {field("title", "שם הפריסה", true)}
+        {field("description", "תיאור קצר", true)}
+        {field("subject", "תחום דעת")}
+        {field("grade", "שכבה")}
+        {field("sector", "מגזר (אם רלוונטי)")}
+        {field("textbook", "ספר לימוד מלווה (אם רלוונטי)")}
+      </div>
+      <div className="mt-3 flex gap-2">
+        <button type="button" className="btn btn-ghost !py-1" onClick={() => onSave({ status: plan.status === "published" ? "draft" : "published" })}>
+          {plan.status === "published" ? "החזרה לטיוטה" : "פרסום בקטלוג"}
+        </button>
+        <button type="button" className="btn btn-ghost !py-1 text-coral" onClick={onDelete}>
+          מחיקת הפריסה
+        </button>
+      </div>
+    </details>
+  );
+}

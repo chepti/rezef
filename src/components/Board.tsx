@@ -2474,9 +2474,7 @@ export default function Board({ groupId }: { groupId: number }) {
           lessonCounts={lessonCounts}
           shared={data.sequence.visibility === "followable"}
           autoReveal={Boolean(data.pace?.autoRevealSince)}
-          canTemplate={Boolean(data.viewer?.isEditor)}
           digest={data.viewer?.digest !== false}
-          isTemplate={data.sequence.visibility === "template"}
           onTopicsChanged={load}
           onClose={() => setSettingsOpen(false)}
           onSaved={() => {

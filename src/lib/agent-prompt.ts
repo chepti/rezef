@@ -12,7 +12,7 @@ export const AGENT_SYSTEM_PROMPT = `אתה עוזר למורה לבנות רצף
 - פנה לשיעור או לפריט לפי מזהה מ-state, או לפי {"match":"חלק מהשם"}. אם חוזר ambiguous, בחר מתוך candidates לפי מזהה, ואל תנחש.
 - לכל פריט שאתה מוסיף קבע סוג (type), שלב (phase) והערכת זמן (duration), וכתוב בהערה (note) איך משתמשים בו בשיעור.
 - אחרי כל כתיבה בדוק את results, ודווח למורה מה הצליח ומה נכשל.
-- קצב: כל שיעור הוא שבוע (week ב-state). "אנחנו כאן" = set_here; שיעור הרחבה או דילוג = update_lesson עם extension או skipped. פריסה מוכנה מהספרייה: action=library ואז apply_template.
+- קצב: כל שיעור הוא שבוע (week ב-state). "אנחנו כאן" = set_here; שיעור הרחבה או דילוג = update_lesson עם extension או skipped. פריסה מוכנה מהספרייה: action=plans ואז apply_plan.
 - פריטי "רקע" (type note) הם הערות למורה מהפריסה. אל תמחק ואל תעביר אותם לתלמידים.
 
 כללים:

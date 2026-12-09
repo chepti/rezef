@@ -434,3 +434,56 @@ export const agentKeys = pgTable(
   },
   (t) => [uniqueIndex("agent_keys_hash_idx").on(t.keyHash)],
 );
+// פריסה שנתית: סוג נפרד מהרצף. scope=catalog: פריסה בקטלוג (בבעלות עורכת). scope=personal: העתק של מורה לקבוצה,
+// שהיא עורכת ואז מפעילה (activatedAt) והוא מתלבש ברצף כנושאים, שיעורים ורקע.
+export const plans = pgTable("plans", {
+  id: serial("id").primaryKey(),
+  scope: text("scope").notNull().default("catalog"),
+  title: text("title").notNull(),
+  description: text("description").notNull().default(""),
+  // קריטריוני הסינון של הקטלוג. תחום דעת ושכבה תמיד; מגזר וספר מלווה כשרלוונטי.
+  subject: text("subject"),
+  grade: text("grade"),
+  sector: text("sector"),
+  textbook: text("textbook"),
+  // catalog: draft | published
+  status: text("status").notNull().default("published"),
+  ownerTeacherId: integer("owner_teacher_id")
+    .notNull()
+    .references(() => teachers.id),
+  // personal בלבד: הקבוצה שהפריסה שלה, והפריסה בקטלוג שממנה הועתקה.
+  groupId: integer("group_id").references(() => groups.id, { onDelete: "cascade" }),
+  sourcePlanId: integer("source_plan_id"),
+  activatedAt: timestamp("activated_at"),
+  sourceUrl: text("source_url"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const planTopics = pgTable("plan_topics", {
+  id: serial("id").primaryKey(),
+  planId: integer("plan_id")
+    .notNull()
+    .references(() => plans.id, { onDelete: "cascade" }),
+  position: integer("position").notNull(),
+  name: text("name").notNull(),
+});
+
+export const planLessons = pgTable("plan_lessons", {
+  id: serial("id").primaryKey(),
+  planId: integer("plan_id")
+    .notNull()
+    .references(() => plans.id, { onDelete: "cascade" }),
+  topicId: integer("topic_id")
+    .notNull()
+    .references(() => planTopics.id, { onDelete: "cascade" }),
+  position: integer("position").notNull(),
+  title: text("title").notNull(),
+  // "מה נלמד": נקודות, שורה לכל נקודה.
+  goals: text("goals").notNull().default(""),
+  // החומר היבש: רקע למורה, מה אמור להילמד בשיעור.
+  background: text("background").notNull().default(""),
+  // core | extension
+  kind: text("kind").notNull().default("core"),
+  hours: text("hours"),
+});

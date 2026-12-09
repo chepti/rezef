@@ -1,10 +1,9 @@
-import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { getDb, tables } from "@/db";
-import { createGroup, TOPIC_COLORS } from "./board";
+import { writePlan } from "./plans";
 import { HttpError } from "./session";
 
-const { groups, sequences, topics, lessons, items, lessonItems } = tables;
+const { plans } = tables;
 
 // פריסה שנתית בפורמט של chepti.com/science: window.PLAN_DATA = { weeks: [...], meta: {...} }
 export type PlanWeek = {
@@ -125,73 +124,49 @@ export function topicOfWeeks(weeks: PlanWeek[]): string[] {
 
 const CLASS_OF: Record<string, string> = { "7": "ז", "8": "ח", "8-bio": "ח", "9": "ט" };
 
-export function newNoteUrl() {
-  return `rezef:note:${randomUUID()}`;
-}
-
-// ייבוא פריסה כקבוצה חדשה בבעלות העורכת, מסומנת כפריסה בספרייה.
-// שבועות רצופים מאותה יחידה = נושא אחד, כל שבוע = שיעור, ובכל שיעור פריט "רקע" עם שאר המידע.
-export async function importPlan(data: PlanData, ownerTeacherId: number, opts: { name?: string; className?: string } = {}) {
+// ייבוא פריסה לקטלוג הפריסות, בבעלות העורכת. שבועות רצופים מאותה יחידה = נושא אחד, כל שבוע = שיעור,
+// והחומר היבש של השבוע (מטרות, מושגים, תפיסות שגויות, קישורים) נשמר כרקע למורה.
+export async function importPlan(
+  data: PlanData,
+  ownerTeacherId: number,
+  opts: { name?: string; className?: string; grade?: string; sector?: string; textbook?: string; sourceUrl?: string } = {},
+) {
   const db = await getDb();
-  const name = (opts.name || data.meta?.title || "פריסה שנתית").trim();
-
+  const title = (opts.name || data.meta?.title || "פריסה שנתית").trim();
   const [dup] = await db
-    .select({ id: groups.id })
-    .from(groups)
-    .innerJoin(sequences, eq(sequences.groupId, groups.id))
-    .where(and(eq(groups.teacherId, ownerTeacherId), eq(groups.name, name), eq(sequences.visibility, "template")))
+    .select({ id: plans.id })
+    .from(plans)
+    .where(and(eq(plans.scope, "catalog"), eq(plans.title, title)))
     .limit(1);
-  if (dup) throw new HttpError(409, `פריסה בשם הזה כבר קיימת (קבוצה ${dup.id})`);
-
-  const group = await createGroup(
-    ownerTeacherId,
-    { name, className: opts.className ?? CLASS_OF[data.meta?.id ?? ""] ?? undefined, subjectName: "מדע וטכנולוגיה" },
-    { bare: true },
-  );
-  const [sequence] = await db.select().from(sequences).where(eq(sequences.groupId, group.id)).limit(1);
+  if (dup) throw new HttpError(409, `פריסה בשם הזה כבר קיימת בקטלוג (${dup.id})`);
 
   const weeks = [...data.weeks].sort((a, b) => a.week - b.week);
-  const topicNames = topicOfWeeks(weeks);
-  let topicId = 0;
-  let topicCount = 0;
-  let lastUnit: string | null = null;
-  let firstTopicId: number | null = null;
-
-  await db.transaction(async (tx) => {
-    for (let i = 0; i < weeks.length; i++) {
-      const w = weeks[i];
-      const unit = topicNames[i];
-      if (unit !== lastUnit) {
-        const [t] = await tx
-          .insert(topics)
-          .values({ sequenceId: sequence.id, position: ++topicCount, name: unit.slice(0, 80), color: TOPIC_COLORS[(topicCount - 1) % TOPIC_COLORS.length] })
-          .returning();
-        topicId = t.id;
-        firstTopicId ??= t.id;
-        lastUnit = unit;
-      }
-      const [lesson] = await tx
-        .insert(lessons)
-        .values({
-          sequenceId: sequence.id,
-          topicId,
-          position: i + 1,
-          title: lessonTitle(w.topic) || `שבוע ${w.week}`,
-          goals: list(w.subgoals).join("\n"),
-          kind: lessonKind(w.status),
-          hours: clean(w.hours) || null,
-        })
-        .returning();
-      const text = backgroundText(w);
-      if (!text) continue;
-      const [item] = await tx
-        .insert(items)
-        .values({ teacherId: ownerTeacherId, url: newNoteUrl(), title: "רקע מהפריסה", kind: "note", meta: { text } })
-        .returning();
-      await tx.insert(lessonItems).values({ lessonId: lesson.id, itemId: item.id, position: 1, phase: "רקע" });
-    }
-    await tx.update(sequences).set({ visibility: "template", currentTopicId: firstTopicId }).where(eq(sequences.id, sequence.id));
+  const names = topicOfWeeks(weeks);
+  const grouped: Array<{ name: string; lessons: Array<{ title: string; goals: string; background: string; kind: string; hours: string | null }> }> = [];
+  weeks.forEach((w, i) => {
+    const name = names[i].slice(0, 80);
+    if (!grouped.length || grouped[grouped.length - 1].name !== name) grouped.push({ name, lessons: [] });
+    grouped[grouped.length - 1].lessons.push({
+      title: lessonTitle(w.topic) || `שבוע ${w.week}`,
+      goals: list(w.subgoals).join("\n"),
+      background: backgroundText(w),
+      kind: lessonKind(w.status),
+      hours: clean(w.hours) || null,
+    });
   });
 
-  return { groupId: group.id, topics: topicCount, lessons: weeks.length };
+  const id = await writePlan(
+    { scope: "catalog", ownerTeacherId },
+    {
+      title,
+      description: data.meta?.sub ?? "",
+      subject: "מדע וטכנולוגיה",
+      grade: opts.grade ?? opts.className ?? CLASS_OF[data.meta?.id ?? ""] ?? null,
+      sector: opts.sector ?? null,
+      textbook: opts.textbook ?? null,
+      sourceUrl: opts.sourceUrl ?? null,
+      topics: grouped,
+    },
+  );
+  return { planId: id, topics: grouped.length, lessons: weeks.length };
 }
