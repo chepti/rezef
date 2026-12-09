@@ -1,5 +1,6 @@
 "use client";
 
+import { useDialog } from "./dialog";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Archive, ArchiveRestore, BarChart3, Building2, Check, GraduationCap, Plus, Settings, ShieldOff, ShieldCheck, Trash2, Users, UsersRound } from "lucide-react";
@@ -147,6 +148,7 @@ type DomainRow = { domain: string; region: string | null; note: string | null; s
 type Domains = { domains: DomainRow[]; orphaned: Array<{ domain: string; students: number }> };
 
 function DomainsSection() {
+  const dialog = useDialog();
   const [data, setData] = useState<Domains | null>(null);
   const [text, setText] = useState("");
   const [note, setNote] = useState("");
@@ -183,7 +185,7 @@ function DomainsSection() {
 
   async function remove(d: DomainRow) {
     const warn = d.students > 0 ? ` ${d.students} תלמידים כבר נכנסו מהדומיין הזה. הם יישארו בקבוצות, אבל לא יוכלו להיכנס שוב.` : "";
-    if (!window.confirm(`להסיר את ${d.domain} מהרשימה?${warn}`)) return;
+    if (!(await dialog.confirm({ title: "הסרת דומיין", message: `להסיר את ${d.domain} מהרשימה?${warn}`, confirmLabel: "הסרה", danger: true }))) return;
     try {
       await call(`/api/admin/domains/${encodeURIComponent(d.domain)}`, "DELETE");
       load();
@@ -294,6 +296,7 @@ type TeacherRow = {
 };
 
 function TeachersSection() {
+  const dialog = useDialog();
   const [rows, setRows] = useState<TeacherRow[] | null>(null);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("");
@@ -307,7 +310,7 @@ function TeachersSection() {
   }, [load]);
 
   async function toggle(t: TeacherRow) {
-    if (!t.blocked && !window.confirm(`להשעות את ${t.displayName}? היא לא תוכל להיכנס, והנתונים שלה יישמרו.`)) return;
+    if (!t.blocked && !(await dialog.confirm({ title: "השעיית מורה", message: `להשעות את ${t.displayName}? לא יהיה אפשר להיכנס, והנתונים יישמרו.`, confirmLabel: "השעיה", danger: true }))) return;
     try {
       await call(`/api/admin/teachers/${t.id}`, "PATCH", { blocked: !t.blocked });
       load();

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useDialog } from "./dialog";
 import { ArrowRight, ChevronDown, ChevronUp, GripVertical, Plus, Redo2, Rocket, Trash2, Undo2 } from "lucide-react";
 
 type Lesson = { id: number; title: string; goals: string; background: string; kind: string; hours: string | null };
@@ -37,6 +38,7 @@ const structureOf = (topics: Topic[]) => topics.map((t) => ({ topicId: t.id, les
 // תצוגה ועריכה של פריסה שנתית: בקטלוג — תצוגה מקדימה ובחירה; פריסה אישית — עריכה (סדר נושאים, העברת שיעורים) והפעלה ברצף.
 export default function PlanView({ planId }: { planId: number }) {
   const router = useRouter();
+  const dialog = useDialog();
   const search = useSearchParams();
   const groupParam = search.get("group");
   const [data, setData] = useState<Full | null>(null);
@@ -132,8 +134,8 @@ export default function PlanView({ planId }: { planId: number }) {
     restore(next);
   }
 
-  function undoAll() {
-    if (!baseline || !window.confirm("לבטל את כל השינויים ולחזור למצב שבו הפריסה נפתחה?")) return;
+  async function undoAll() {
+    if (!baseline || !(await dialog.confirm({ title: "ביטול כל השינויים", message: "הפריסה תחזור למצב שבו נפתחה.", confirmLabel: "ביטול השינויים" }))) return;
     remember();
     restore(baseline);
   }
@@ -202,16 +204,16 @@ export default function PlanView({ planId }: { planId: number }) {
     persist(next);
   }
 
-  function removeLesson(topicIdx: number, lessonId: number) {
-    if (!window.confirm("להסיר את השיעור מהפריסה?")) return;
+  async function removeLesson(topicIdx: number, lessonId: number) {
+    if (!(await dialog.confirm({ title: "הסרת שיעור", message: "להסיר את השיעור מהפריסה? אפשר לבטל בכפתור הביטול.", confirmLabel: "הסרה", danger: true }))) return;
     const next = clone();
     next[topicIdx].lessons = next[topicIdx].lessons.filter((l) => l.id !== lessonId);
     persist(next);
   }
 
-  function removeTopic(topicIdx: number) {
+  async function removeTopic(topicIdx: number) {
     const t = topics[topicIdx];
-    if (!window.confirm(`להסיר את הנושא "${t.name}"${t.lessons.length ? ` ואת ${t.lessons.length} השיעורים שבו` : ""}?`)) return;
+    if (!(await dialog.confirm({ title: "הסרת נושא", message: `להסיר את הנושא "${t.name}"${t.lessons.length ? ` ואת ${t.lessons.length} השיעורים שבו` : ""}? אפשר לבטל בכפתור הביטול.`, confirmLabel: "הסרה", danger: true }))) return;
     persist(clone().filter((_, i) => i !== topicIdx));
   }
 
@@ -244,7 +246,7 @@ export default function PlanView({ planId }: { planId: number }) {
   }
 
   async function activate() {
-    if (!window.confirm("להפעיל את הפריסה? היא תתלבש ברצף של הקבוצה, ולא יהיה אפשר לערוך אותה כאן יותר (את הרצף עצמו אפשר להמשיך לערוך כרגיל).")) return;
+    if (!(await dialog.confirm({ title: "הפעלת הפריסה ברצף", message: "הנושאים, השיעורים והחומר היבש יתווספו לרצף של הקבוצה. אחרי ההפעלה אי אפשר לערוך את העותק כאן (את הרצף עצמו אפשר להמשיך לערוך כרגיל).", confirmLabel: "הפעלה" }))) return;
     await act(async () => {
       const r = await call(`/api/plans/${planId}/activate`, "POST");
       router.push(`/g/${r.groupId}`);
@@ -261,7 +263,7 @@ export default function PlanView({ planId }: { planId: number }) {
   }
 
   async function addTopic() {
-    const name = window.prompt("שם הנושא");
+    const name = await dialog.prompt({ title: "נושא חדש", label: "שם הנושא", confirmLabel: "הוספה" });
     if (!name?.trim()) return;
     remember();
     await act(async () => {
@@ -271,7 +273,7 @@ export default function PlanView({ planId }: { planId: number }) {
   }
 
   async function addLesson(topicId: number) {
-    const title = window.prompt("כותרת השיעור");
+    const title = await dialog.prompt({ title: "שיעור חדש", label: "כותרת השיעור", confirmLabel: "הוספה" });
     if (!title?.trim()) return;
     remember();
     await act(async () => {
@@ -281,7 +283,7 @@ export default function PlanView({ planId }: { planId: number }) {
   }
 
   async function renameTopic(t: Topic) {
-    const name = window.prompt("שם הנושא", t.name);
+    const name = await dialog.prompt({ title: "שינוי שם הנושא", label: "שם הנושא", initial: t.name, confirmLabel: "שמירה" });
     if (!name?.trim() || name.trim() === t.name) return;
     remember();
     await act(async () => {
@@ -301,7 +303,7 @@ export default function PlanView({ planId }: { planId: number }) {
   }
 
   async function removePlan() {
-    if (!window.confirm(isCatalog ? "למחוק את הפריסה מהקטלוג?" : "להסיר את הפריסה שלך? הרצף לא ישתנה.")) return;
+    if (!(await dialog.confirm({ title: isCatalog ? "מחיקת פריסה מהקטלוג" : "הסרת הפריסה", message: isCatalog ? "הפריסה תימחק מהקטלוג. עותקים שכבר נבחרו לא יושפעו." : "העותק האישי יוסר. הרצף לא ישתנה.", confirmLabel: isCatalog ? "מחיקה" : "הסרה", danger: true }))) return;
     await act(async () => {
       await call(`/api/plans/${planId}`, "DELETE");
       router.push(isCatalog ? "/plans" : plan.groupId ? `/g/${plan.groupId}` : "/");
@@ -407,7 +409,7 @@ export default function PlanView({ planId }: { planId: number }) {
               <button
                 type="button"
                 className="btn btn-ghost !py-1 ms-auto"
-                onClick={() => window.confirm("לעבור למצב עריכת הקטלוג? שינויים ישפיעו על כל מי שיבחר בפריסה הזו בהמשך.") && setEditMode(true)}
+                onClick={async () => (await dialog.confirm({ title: "מצב עריכת הקטלוג", message: "שינויים ישפיעו על כל מי שיבחר בפריסה הזו בהמשך. עותקים שכבר נבחרו לא משתנים.", confirmLabel: "מעבר לעריכה" })) && setEditMode(true)}
               >
                 עריכת הפריסה בקטלוג
               </button>

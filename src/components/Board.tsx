@@ -1,5 +1,6 @@
 "use client";
 
+import { useDialog } from "./dialog";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   closestCorners,
@@ -1774,6 +1775,7 @@ function CrossSection({
 type DragKind = "item" | "lesson" | null;
 
 export default function Board({ groupId }: { groupId: number }) {
+  const dialog = useDialog();
   const [data, setData] = useState<BoardData | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -2288,7 +2290,7 @@ export default function Board({ groupId }: { groupId: number }) {
   // פתיחה או הסתרה של שיעור אצל התלמידים.
   async function deleteLessonFlow(l: Lesson) {
     const what = l.items.length > 0 ? `השיעור "${l.title}" ו-${l.items.length} הפריטים שבו יוסרו מהרצף (הפריטים יישארו אצלך ב"שלי"), וגם הגשות תלמידים לשיעור יימחקו.` : `השיעור הריק "${l.title}" יימחק.`;
-    if (!window.confirm(`${what}\nאי אפשר לבטל. למחוק?`)) return;
+    if (!(await dialog.confirm({ title: "מחיקת שיעור", message: `${what}\nאי אפשר לבטל.`, confirmLabel: "מחיקה", danger: true }))) return;
     try {
       await api(`/api/lessons/${l.id}`, "DELETE");
     } catch (e) {

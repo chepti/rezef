@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useDialog } from "./dialog";
 import { ArrowRight, CalendarRange, Plus, Search } from "lucide-react";
 
 type Card = {
@@ -29,6 +30,7 @@ const FILTERS: Array<{ key: keyof Facets; label: string }> = [
 // קטלוג הפריסות השנתיות: סינון לפי תחום דעת ושכבה, ובמידת הצורך מגזר וספר לימוד.
 export default function PlansCatalog() {
   const router = useRouter();
+  const dialog = useDialog();
   const params = useSearchParams();
   const group = params.get("group");
   const [filters, setFilters] = useState<Record<string, string>>({});
@@ -68,8 +70,8 @@ export default function PlansCatalog() {
   }, [filters, q]);
 
   async function createPlan() {
-    const title = window.prompt("שם הפריסה החדשה");
-    if (!title?.trim()) return;
+    const title = await dialog.prompt({ title: "פריסה חדשה בקטלוג", label: "שם הפריסה", confirmLabel: "יצירה" });
+    if (!title) return;
     const res = await fetch("/api/plans", {
       method: "POST",
       headers: { "content-type": "application/json" },

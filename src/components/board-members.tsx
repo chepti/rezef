@@ -2,11 +2,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Check, Pencil, X } from "lucide-react";
+import { useDialog } from "./dialog";
 
 type Member = { id: number; nickname: string; domain: string; joinedAt: string; submitted: number };
 
 // התלמידים שהצטרפו לקבוצה בקוד. המורה רואה כינוי ודומיין בלבד, יכולה לתקן כינוי לא מתאים או להסיר תלמיד.
 export default function GroupMembers({ groupId }: { groupId: number }) {
+  const dialog = useDialog();
   const [members, setMembers] = useState<Member[] | null>(null);
   const [error, setError] = useState("");
   const [editing, setEditing] = useState<{ id: number; value: string } | null>(null);
@@ -90,8 +92,8 @@ export default function GroupMembers({ groupId }: { groupId: number }) {
                 className="btn-icon !p-1.5"
                 aria-label="הסרה מהקבוצה"
                 data-tip="הסרה מהקבוצה (הסימונים שלו יימחקו)"
-                onClick={() => {
-                  if (window.confirm(`להסיר את ${m.nickname} מהקבוצה? סימוני ההגשה שלו יימחקו.`)) send(m.id, "DELETE");
+                onClick={async () => {
+                  if (await dialog.confirm({ title: "הסרה מהקבוצה", message: `להסיר את ${m.nickname} מהקבוצה? סימוני ההגשה יימחקו.`, confirmLabel: "הסרה", danger: true })) send(m.id, "DELETE");
                 }}
               >
                 <X size={15} strokeWidth={2} />

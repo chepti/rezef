@@ -4,6 +4,7 @@ import Link from "next/link";
 import { CircleHelp, MessageSquare } from "lucide-react";
 import { Rubik } from "next/font/google";
 import HeaderAuth from "@/components/HeaderAuth";
+import { DialogProvider } from "@/components/dialog";
 import "./globals.css";
 
 const rubik = Rubik({
@@ -21,6 +22,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="he" dir="rtl" className={`${rubik.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col">
+        <DialogProvider>
         <header className="bg-white border-b border-line">
           <div className="mx-auto max-w-7xl px-5 py-2 flex items-center gap-4">
             <Link href="/" className="flex items-center gap-3" aria-label="הרצף של חומר פתוח">
@@ -51,6 +53,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             </a>
           </div>
         </footer>
+        </DialogProvider>
       </body>
     </html>
   );
