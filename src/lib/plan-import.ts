@@ -85,6 +85,44 @@ export function backgroundText(w: PlanWeek): string {
   return parts.join("\n\n");
 }
 
+// פריסה מפורטת מחלקת לעשרות יחידות קטנות, אבל בשנת לימודים יש 5 עד 8 נושאים. שבועות רצופים מתאחדים לנושא אחד
+// לפי גודל מאוזן; שם הנושא המאוחד הוא היחידה הראשונה והאחרונה. עד 8 יחידות לא נוגעים.
+export const MAX_TOPICS = 8;
+export function topicOfWeeks(weeks: PlanWeek[]): string[] {
+  const units = weeks.map((w) => clean(w.unit) || "ללא יחידה");
+  const order: string[] = [];
+  const size = new Map<string, number>();
+  units.forEach((u, i) => {
+    if (u !== units[i - 1]) order.push(u);
+    size.set(u + "#" + (order.length - 1), (size.get(u + "#" + (order.length - 1)) ?? 0) + 1);
+  });
+  if (order.length <= MAX_TOPICS) return units;
+
+  const total = weeks.length;
+  const wanted = Math.min(MAX_TOPICS, Math.max(5, Math.round(total / 7)));
+  const perTopic = total / wanted;
+  const runs = order.map((u, i) => ({ unit: u, weeks: size.get(u + "#" + i) ?? 0 }));
+  const clusters: Array<{ first: string; last: string; weeks: number }> = [];
+  let cur: { first: string; last: string; weeks: number } | null = null;
+  for (const r of runs) {
+    if (!cur) cur = { first: r.unit, last: r.unit, weeks: 0 };
+    cur.last = r.unit;
+    cur.weeks += r.weeks;
+    if (cur.weeks >= perTopic && clusters.length < wanted - 1) {
+      clusters.push(cur);
+      cur = null;
+    }
+  }
+  if (cur) clusters.push(cur);
+
+  const names = clusters.map((c) => (c.first === c.last ? c.first : `${c.first} – ${c.last}`).slice(0, 80));
+  const out: string[] = [];
+  clusters.forEach((c, i) => {
+    for (let k = 0; k < c.weeks; k++) out.push(names[i]);
+  });
+  return out;
+}
+
 const CLASS_OF: Record<string, string> = { "7": "ז", "8": "ח", "8-bio": "ח", "9": "ט" };
 
 export function newNoteUrl() {
@@ -113,6 +151,7 @@ export async function importPlan(data: PlanData, ownerTeacherId: number, opts: {
   const [sequence] = await db.select().from(sequences).where(eq(sequences.groupId, group.id)).limit(1);
 
   const weeks = [...data.weeks].sort((a, b) => a.week - b.week);
+  const topicNames = topicOfWeeks(weeks);
   let topicId = 0;
   let topicCount = 0;
   let lastUnit: string | null = null;
@@ -121,7 +160,7 @@ export async function importPlan(data: PlanData, ownerTeacherId: number, opts: {
   await db.transaction(async (tx) => {
     for (let i = 0; i < weeks.length; i++) {
       const w = weeks[i];
-      const unit = clean(w.unit) || "ללא יחידה";
+      const unit = topicNames[i];
       if (unit !== lastUnit) {
         const [t] = await tx
           .insert(topics)
