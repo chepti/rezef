@@ -45,6 +45,10 @@ export const groups = pgTable("groups", {
   schoolYear: text("school_year").notNull(),
   joinCode: text("join_code").notNull().unique(),
   archivedAt: timestamp("archived_at"),
+  // פח: הקבוצה מוסתרת מהמורה ומהתלמידים ואפשר לשחזר אותה.
+  deletedAt: timestamp("deleted_at"),
+  // סדר ידני במסך הקבוצות. ריק = עדיין לא סודרה ידנית.
+  sortOrder: integer("sort_order"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

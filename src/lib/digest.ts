@@ -67,7 +67,7 @@ export async function buildDigest(teacherId: number, week = upcomingWeek()): Pro
     .select({ group: groups, sequence: sequences })
     .from(groups)
     .innerJoin(sequences, eq(sequences.groupId, groups.id))
-    .where(and(eq(groups.teacherId, teacherId), isNull(groups.archivedAt), ne(sequences.visibility, "template")))
+    .where(and(eq(groups.teacherId, teacherId), isNull(groups.archivedAt), isNull(groups.deletedAt), ne(sequences.visibility, "template")))
     .orderBy(asc(groups.createdAt));
   const out: DigestGroup[] = [];
   for (const { group, sequence } of rows) {

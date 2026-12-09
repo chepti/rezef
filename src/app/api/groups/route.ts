@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { createGroup, listGroups } from "@/lib/board";
+import { createGroup, listGroups, listTrashedGroups } from "@/lib/board";
 import { readJson, withTeacher } from "@/lib/http";
 
 const createSchema = z.object({
@@ -10,7 +10,10 @@ const createSchema = z.object({
 });
 
 export async function GET() {
-  return withTeacher(async (teacher) => ({ groups: await listGroups(teacher.id) }));
+  return withTeacher(async (teacher) => ({
+    groups: await listGroups(teacher.id),
+    trashed: await listTrashedGroups(teacher.id),
+  }));
 }
 
 export async function POST(req: Request) {

@@ -1,4 +1,4 @@
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { getDb, tables } from "@/db";
 
 const { groups, sequences, lessons, lessonItems, memberships, submissions } = tables;
@@ -43,7 +43,7 @@ export async function groupStats(teacherId: number): Promise<GroupStats> {
   const db = await getDb();
   const since7 = new Date(Date.now() - 7 * DAY).toISOString();
 
-  const own = await db.select({ id: groups.id, createdAt: groups.createdAt }).from(groups).where(eq(groups.teacherId, teacherId));
+  const own = await db.select({ id: groups.id, createdAt: groups.createdAt }).from(groups).where(and(eq(groups.teacherId, teacherId), sql`${groups.deletedAt} is null and ${groups.archivedAt} is null`));
   const byGroup: Record<number, GroupStat> = {};
   for (const g of own) {
     byGroup[g.id] = { ...emptyStat(), lastActivity: toIso(g.createdAt) };

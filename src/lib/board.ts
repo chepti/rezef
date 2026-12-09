@@ -27,7 +27,44 @@ function currentSchoolYear(now = new Date()): string {
 
 export async function listGroups(teacherId: number) {
   const db = await getDb();
-  return db.select().from(groups).where(eq(groups.teacherId, teacherId)).orderBy(asc(groups.createdAt));
+  return db
+    .select()
+    .from(groups)
+    .where(and(eq(groups.teacherId, teacherId), isNull(groups.deletedAt)))
+    .orderBy(asc(groups.createdAt));
+}
+
+export async function listTrashedGroups(teacherId: number) {
+  const db = await getDb();
+  return db
+    .select()
+    .from(groups)
+    .where(and(eq(groups.teacherId, teacherId), sql`${groups.deletedAt} is not null`))
+    .orderBy(desc(groups.deletedAt));
+}
+
+// מצב הקבוצה: ארכיון, פח או פעילה. שחזור מהפח מחזיר לפעילה (לא לארכיון).
+export async function setGroupState(groupId: number, teacherId: number, state: "active" | "archived" | "trashed") {
+  const db = await getDb();
+  await ownedGroup(groupId, teacherId);
+  await db
+    .update(groups)
+    .set({
+      archivedAt: state === "archived" ? new Date() : null,
+      deletedAt: state === "trashed" ? new Date() : null,
+    })
+    .where(eq(groups.id, groupId));
+}
+
+// הסדר הידני: הרשימה היא כל הקבוצות הפעילות של המורה לפי הסדר החדש. מזהים שלא שייכים למורה מתעלמים מהם.
+export async function reorderGroups(teacherId: number, orderedIds: number[]) {
+  const db = await getDb();
+  const mine = await db.select({ id: groups.id }).from(groups).where(eq(groups.teacherId, teacherId));
+  const own = new Set(mine.map((g) => g.id));
+  const ids = orderedIds.filter((id) => own.has(id));
+  for (let i = 0; i < ids.length; i++) {
+    await db.update(groups).set({ sortOrder: i + 1 }).where(eq(groups.id, ids[i]));
+  }
 }
 
 export function cleanTags(tags: string[] | undefined): string[] {

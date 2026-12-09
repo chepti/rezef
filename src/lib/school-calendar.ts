@@ -99,6 +99,12 @@ export function gematria(n: number): string {
 
 export const hebrewYearLabel = (iso: string) => gematria(parseInt(heYearNumber.format(parseIso(iso)), 10));
 
+// "2026-27" (שדה schoolYear של קבוצה) → תשפ״ז. שנת הלימודים מתחילה בספטמבר, אחרי ראש השנה.
+export function schoolYearLabel(schoolYear: string): string {
+  const y = parseInt(schoolYear, 10);
+  return Number.isFinite(y) ? hebrewYearLabel(`${y}-09-15`) : schoolYear;
+}
+
 // "ח׳ בתשרי": היום בחודש באותיות, כמו שכותבים בעברית.
 export const hebrewDate = (iso: string) => `${gematria(parseInt(heDayNumber.format(parseIso(iso)), 10))} ב${heMonth.format(parseIso(iso))}`;
 

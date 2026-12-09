@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { getDb, tables } from "@/db";
 import { addCrossFromItem, addExistingItem, ownedLesson } from "./board";
 import { HttpError } from "./session";
@@ -31,7 +31,7 @@ async function sharedGroupsOf(teacherIds: number[]) {
     .select({ id: groups.id, teacherId: groups.teacherId, name: groups.name, className: groups.className, subjectName: groups.subjectName, sequenceId: sequences.id })
     .from(groups)
     .innerJoin(sequences, eq(sequences.groupId, groups.id))
-    .where(and(inArray(groups.teacherId, teacherIds), eq(sequences.visibility, SHARED)))
+    .where(and(inArray(groups.teacherId, teacherIds), isNull(groups.deletedAt), eq(sequences.visibility, SHARED)))
     .orderBy(asc(groups.name));
 }
 

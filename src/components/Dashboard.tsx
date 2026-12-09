@@ -1,8 +1,32 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { ArrowLeft, BookOpen, CircleHelp, ClipboardCheck, FolderPlus, KeyRound, Layers, LifeBuoy, LockOpen, Plus, Settings, UsersRound } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { closestCenter, DndContext, MouseSensor, TouchSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { arrayMove, rectSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import {
+  Archive,
+  ArchiveRestore,
+  ArrowLeft,
+  ArrowRight,
+  BookOpen,
+  ChevronDown,
+  CircleHelp,
+  ClipboardCheck,
+  EllipsisVertical,
+  FolderPlus,
+  KeyRound,
+  Layers,
+  LifeBuoy,
+  LockOpen,
+  Plus,
+  Settings,
+  Trash2,
+  Undo2,
+  UsersRound,
+} from "lucide-react";
+import { schoolYearLabel } from "@/lib/school-calendar";
 import TagInput from "./tag-input";
 import Tour, { startTour } from "./Tour";
 import { DASHBOARD_TOUR } from "@/lib/tours";
@@ -16,7 +40,12 @@ type Group = {
   schoolYear: string;
   joinCode: string;
   createdAt?: string;
+  archivedAt?: string | null;
+  deletedAt?: string | null;
+  sortOrder?: number | null;
 };
+
+type GroupState = "active" | "archived" | "trashed";
 
 
 type GroupStat = {
@@ -65,19 +94,20 @@ function Ring({ value, max, color, label, tip }: { value: number; max: number; c
 }
 
 // תיקייה: לשונית בפינת ההתחלה וגוף מעוגל. התיקייה הפעילה ביותר צבועה בכחול המותג, השאר לבנות.
+// הלשונית יושבת מעל קו המסגרת של הגוף ומכסה אותו, כדי שלא יהיה קו מפריד בין השניים.
 function Folder({ g, s, active }: { g: Group; s: GroupStat | undefined; active: boolean }) {
   const tone = active ? "bg-blue border-blue text-white" : "bg-white border-line text-ink";
   const chip = active ? "bg-white/20 text-white" : "bg-blue-soft text-blue-dark";
   const fact = active ? "text-white/90" : "text-muted";
   return (
-    <Link href={`/g/${g.id}`} className="group relative block pt-8 transition-transform hover:-translate-y-1">
+    <Link href={`/g/${g.id}`} draggable={false} className="group relative block pt-8 transition-transform hover:-translate-y-1">
       <span
-        className={`absolute top-0 start-0 h-9 min-w-24 px-4 rounded-t-2xl border border-b-0 text-xs flex items-center ${tone} ${active ? "text-white/90" : "text-muted"}`}
+        className={`absolute top-0 start-0 z-10 h-[2.3rem] min-w-24 px-4 rounded-t-2xl border border-b-0 text-xs flex items-center ${tone} ${active ? "text-white/90" : "text-muted"}`}
       >
-        {g.schoolYear}
+        {schoolYearLabel(g.schoolYear)}
       </span>
-      <div className={`relative -mt-px rounded-3xl rounded-ss-lg border shadow-sm group-hover:shadow-md transition-shadow p-5 flex flex-col gap-3 min-h-44 ${tone}`}>
-        <h2 className="text-xl font-bold leading-snug">{g.name}</h2>
+      <div className={`relative rounded-3xl rounded-ss-lg border shadow-sm group-hover:shadow-md transition-shadow p-5 flex flex-col gap-3 min-h-44 ${tone}`}>
+        <h2 className="text-xl font-bold leading-snug pe-8">{g.name}</h2>
         {(g.className || g.subjectName) && (
           <div className="flex flex-wrap gap-2 text-xs">
             {g.className && <span className={`rounded-full px-3 py-1 ${chip}`}>כיתה {g.className}</span>}
@@ -118,11 +148,113 @@ function Folder({ g, s, active }: { g: Group; s: GroupStat | undefined; active: 
   );
 }
 
-// הפעילה ביותר ראשונה (ולכן צבועה); בלי נתונים נשמר הסדר מהשרת.
+// תיקייה שאפשר לגרור כדי לסדר, עם תפריט קטן (מופיע בריחוף, ובמגע תמיד) לארכיון, לפח ולהקדמה.
+function SortableFolder({
+  g,
+  s,
+  active,
+  first,
+  menuOpen,
+  onMenu,
+  onState,
+  onToFront,
+}: {
+  g: Group;
+  s: GroupStat | undefined;
+  active: boolean;
+  first: boolean;
+  menuOpen: boolean;
+  onMenu: (open: boolean) => void;
+  onState: (state: GroupState) => void;
+  onToFront: () => void;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: g.id });
+  const style = { transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.6 : 1, zIndex: isDragging || menuOpen ? 30 : undefined };
+  const item = "flex w-full items-center gap-2 px-4 py-2.5 text-sm text-ink hover:bg-blue-soft text-start";
+  return (
+    <div ref={setNodeRef} style={style} className="relative group/f touch-manipulation" data-menu-root {...attributes} role="group" tabIndex={-1} {...listeners}>
+      <Folder g={g} s={s} active={active} />
+      <button
+        type="button"
+        aria-label="אפשרויות לקבוצה"
+        data-tip="ארכיון, פח, הקדמה. אפשר גם לגרור את התיקייה כדי לסדר"
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={() => onMenu(!menuOpen)}
+        className={`absolute top-11 end-3 z-20 grid place-items-center size-8 rounded-full transition-opacity ${
+          active ? "text-white hover:bg-white/20" : "text-muted hover:bg-blue-soft"
+        } ${menuOpen ? "opacity-100" : "opacity-0 group-hover/f:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"}`}
+      >
+        <EllipsisVertical size={18} strokeWidth={2} />
+      </button>
+      {menuOpen && (
+        <div
+          role="menu"
+          onPointerDown={(e) => e.stopPropagation()}
+          className="absolute top-20 end-3 z-30 w-48 overflow-hidden rounded-2xl border border-line bg-white shadow-lg"
+        >
+          {!first && (
+            <button role="menuitem" className={item} onClick={onToFront}>
+              <ArrowRight size={16} strokeWidth={2} /> להתחלה
+            </button>
+          )}
+          <button role="menuitem" className={item} onClick={() => onState("archived")}>
+            <Archive size={16} strokeWidth={2} /> העברה לארכיון
+          </button>
+          <button role="menuitem" className={`${item} text-coral`} onClick={() => onState("trashed")}>
+            <Trash2 size={16} strokeWidth={2} /> העברה לפח
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// שורה קטנה בארכיון או בפח: שם, פרטים, ופעולת שחזור.
+function ParkedRow({ g, onState, trashed }: { g: Group; onState: (state: GroupState) => void; trashed: boolean }) {
+  return (
+    <li className="flex items-center gap-3 rounded-2xl border border-line bg-white px-4 py-2.5">
+      <div className="min-w-0 flex-1">
+        <p className="truncate font-medium">{g.name}</p>
+        <p className="text-xs text-muted">
+          {schoolYearLabel(g.schoolYear)}
+          {g.className ? ` · כיתה ${g.className}` : ""}
+          {g.subjectName ? ` · ${g.subjectName}` : ""}
+        </p>
+      </div>
+      {!trashed && (
+        <Link href={`/g/${g.id}`} className="btn btn-ghost !py-1.5 text-sm">
+          פתיחה
+        </Link>
+      )}
+      <button className="btn btn-ghost !py-1.5 text-sm" onClick={() => onState("active")} data-tip="החזרה למסך הקבוצות">
+        {trashed ? <Undo2 size={15} strokeWidth={2} /> : <ArchiveRestore size={15} strokeWidth={2} />} שחזור
+      </button>
+      {!trashed && (
+        <button className="btn-icon !p-2 text-coral" onClick={() => onState("trashed")} aria-label="העברה לפח" data-tip="העברה לפח">
+          <Trash2 size={16} strokeWidth={2} />
+        </button>
+      )}
+    </li>
+  );
+}
+
+// סדר ידני אם נקבע (מי שעוד לא סודרה בסוף); בלי סדר ידני, הפעילה ביותר ראשונה.
 function sortGroups(groups: Group[], stats: Stats | null): Group[] {
-  if (!stats) return groups;
-  const at = (g: Group) => stats.byGroup[g.id]?.lastActivity ?? g.createdAt ?? "";
-  return [...groups].sort((a, b) => (at(b) > at(a) ? 1 : at(b) < at(a) ? -1 : 0));
+  const at = (g: Group) => stats?.byGroup[g.id]?.lastActivity ?? g.createdAt ?? "";
+  return [...groups].sort((a, b) => {
+    const oa = a.sortOrder ?? Infinity;
+    const ob = b.sortOrder ?? Infinity;
+    if (oa !== ob) return oa < ob ? -1 : 1;
+    return at(b) > at(a) ? 1 : at(b) < at(a) ? -1 : 0;
+  });
+}
+
+// הצבועה בכחול: הקבוצה עם הפעילות האחרונה, בלי קשר למקום שלה בסדר.
+function mostActiveId(groups: Group[], stats: Stats | null): number | null {
+  const at = (g: Group) => stats?.byGroup[g.id]?.lastActivity ?? g.createdAt ?? "";
+  let best: Group | null = null;
+  for (const g of groups) if (!best || at(g) > at(best)) best = g;
+  return best?.id ?? null;
 }
 
 export default function Dashboard() {
@@ -139,6 +271,25 @@ export default function Dashboard() {
   const [notice, setNotice] = useState("");
   const [terms, setTerms] = useState<{ classes: string[]; subjects: string[] }>({ classes: [], subjects: [] });
   const [busy, setBusy] = useState(false);
+  const [trashed, setTrashed] = useState<Group[]>([]);
+  const [menuId, setMenuId] = useState<number | null>(null);
+  const [showParked, setShowParked] = useState(false);
+  const [toast, setToast] = useState("");
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 8 } }),
+  );
+
+  useEffect(() => {
+    // סגירת התפריט בלחיצה מחוץ לו.
+    if (menuId === null) return;
+    const close = (e: MouseEvent) => {
+      if (!(e.target as HTMLElement).closest("[data-menu-root]")) setMenuId(null);
+    };
+    document.addEventListener("click", close);
+    return () => document.removeEventListener("click", close);
+  }, [menuId]);
 
   useEffect(() => {
     // הרשימות מגיעות מחומר פתוח עצמו, כדי שהמחסן והתיוג האוטומטי יתאימו למונחים האמיתיים.
@@ -176,7 +327,9 @@ export default function Dashboard() {
       setGroups([]);
       return;
     }
-    setGroups((await res.json()).groups);
+    const data = (await res.json()) as { groups: Group[]; trashed?: Group[] };
+    setGroups(data.groups);
+    setTrashed(data.trashed ?? []);
     setStats(await statsReq);
   }
 
@@ -211,6 +364,51 @@ export default function Dashboard() {
     setTags([]);
     setCreating(false);
     await load();
+  }
+
+  function say(text: string) {
+    setToast(text);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(""), 6000);
+  }
+
+  async function setState(g: Group, state: GroupState) {
+    setMenuId(null);
+    const res = await fetch(`/api/groups/${g.id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ state }),
+    });
+    if (!res.ok) {
+      setError("הפעולה לא הצליחה");
+      return;
+    }
+    if (state === "archived") say(`"${g.name}" הועברה לארכיון. אפשר לשחזר ממנו בתחתית הדף.`);
+    if (state === "trashed") say(`"${g.name}" הועברה לפח. אפשר לשחזר ממנו בתחתית הדף.`);
+    await load();
+  }
+
+  async function saveOrder(ordered: Group[]) {
+    // מעדכנים מיד במסך, ושומרים ברקע.
+    setGroups((prev) => (prev ? prev.map((g) => ({ ...g, sortOrder: ordered.findIndex((o) => o.id === g.id) + 1 || g.sortOrder })) : prev));
+    const res = await fetch("/api/groups/order", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ids: ordered.map((g) => g.id) }),
+    });
+    if (!res.ok) {
+      setError("לא הצלחנו לשמור את הסדר");
+      await load();
+    }
+  }
+
+  function onDragEnd(e: DragEndEvent, list: Group[]) {
+    const { active, over } = e;
+    if (!over || active.id === over.id) return;
+    const from = list.findIndex((g) => g.id === active.id);
+    const to = list.findIndex((g) => g.id === over.id);
+    if (from < 0 || to < 0) return;
+    void saveOrder(arrayMove(list, from, to));
   }
 
   if (loggedOut) {
@@ -306,6 +504,11 @@ export default function Dashboard() {
         </p>
       )}
       {error && <p className="text-coral mb-4">{error}</p>}
+      {toast && (
+        <p className="mb-4 rounded-2xl bg-blue-soft px-4 py-3 text-sm text-blue-dark" role="status">
+          {toast}
+        </p>
+      )}
 
       {groups === null ? (
         <p className="text-muted">טוענים…</p>
@@ -334,11 +537,34 @@ export default function Dashboard() {
         </div>
       ) : (
         <div className={`rounded-[2rem] bg-linear-to-b from-blue-soft/70 to-transparent p-3 sm:p-5 ${stats ? "lg:grid lg:grid-cols-[1fr_17rem] lg:gap-6 lg:items-start" : ""}`}>
-          <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3 content-start" data-tour="folders">
-            {sortGroups(groups, stats).map((g, i) => (
-              <Folder key={g.id} g={g} s={stats?.byGroup[g.id]} active={i === 0} />
-            ))}
-          </div>
+          {(() => {
+            const live = sortGroups(groups.filter((g) => !g.archivedAt), stats);
+            const activeId = mostActiveId(live, stats);
+            return (
+              <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={() => setMenuId(null)} onDragEnd={(e) => onDragEnd(e, live)}>
+                <SortableContext items={live.map((g) => g.id)} strategy={rectSortingStrategy}>
+                  <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3 content-start" data-tour="folders">
+                    {live.map((g, i) => (
+                      <SortableFolder
+                        key={g.id}
+                        g={g}
+                        s={stats?.byGroup[g.id]}
+                        active={g.id === activeId}
+                        first={i === 0}
+                        menuOpen={menuId === g.id}
+                        onMenu={(open) => setMenuId(open ? g.id : null)}
+                        onState={(st) => setState(g, st)}
+                        onToFront={() => {
+                          setMenuId(null);
+                          void saveOrder([g, ...live.filter((o) => o.id !== g.id)]);
+                        }}
+                      />
+                    ))}
+                  </div>
+                </SortableContext>
+              </DndContext>
+            );
+          })()}
           {stats && (
             <aside data-tour="stats" className="mt-6 lg:mt-0 bg-white border border-line rounded-3xl p-5 shadow-sm">
               <h2 className="font-bold mb-4">במבט אחד</h2>
@@ -375,6 +601,43 @@ export default function Dashboard() {
             </aside>
           )}
         </div>
+      )}
+
+      {groups && (groups.some((g) => g.archivedAt) || trashed.length > 0) && (
+        <section className="mt-10">
+          <button
+            type="button"
+            className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink"
+            aria-expanded={showParked}
+            onClick={() => setShowParked((v) => !v)}
+          >
+            ארכיון ({groups.filter((g) => g.archivedAt).length}) · פח ({trashed.length})
+            <ChevronDown size={16} strokeWidth={2} className={`transition-transform ${showParked ? "rotate-180" : ""}`} />
+          </button>
+          {showParked && (
+            <div className="mt-4 grid gap-6 md:grid-cols-2">
+              {(
+                [
+                  { title: "ארכיון", list: groups.filter((g) => g.archivedAt), isTrash: false, empty: "אין קבוצות בארכיון" },
+                  { title: "פח", list: trashed, isTrash: true, empty: "הפח ריק" },
+                ] as const
+              ).map(({ title, list, isTrash, empty }) => (
+                <div key={title}>
+                  <h2 className="font-bold mb-2">{title}</h2>
+                  {list.length === 0 ? (
+                    <p className="text-sm text-muted">{empty}</p>
+                  ) : (
+                    <ul className="grid gap-2">
+                      {list.map((g) => (
+                        <ParkedRow key={g.id} g={g} trashed={isTrash} onState={(st) => setState(g, st)} />
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
       )}
     </div>
   );

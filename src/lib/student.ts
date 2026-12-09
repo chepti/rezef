@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { jwtVerify, SignJWT, createRemoteJWKSet } from "jose";
 import { getDb, tables } from "@/db";
@@ -159,7 +159,7 @@ export async function listStudentGroups(studentId: number) {
     .from(memberships)
     .innerJoin(groups, eq(groups.id, memberships.groupId))
     .innerJoin(teachers, eq(teachers.id, groups.teacherId))
-    .where(eq(memberships.studentId, studentId))
+    .where(and(eq(memberships.studentId, studentId), isNull(groups.deletedAt)))
     .orderBy(desc(memberships.createdAt));
 }
 
@@ -169,7 +169,7 @@ export async function joinGroup(studentId: number, code: string, nickname: strin
   const joinCode = code.replace(/\s+/g, "").toUpperCase();
   const [group] = await db.select().from(groups).where(eq(groups.joinCode, joinCode)).limit(1);
   // אותה הודעה לקוד שגוי ולקבוצה בארכיון, כדי לא לחשוף אילו קודים קיימים.
-  if (!group || group.archivedAt) throw new HttpError(404, "לא נמצאה קבוצה עם הקוד הזה");
+  if (!group || group.archivedAt || group.deletedAt) throw new HttpError(404, "לא נמצאה קבוצה עם הקוד הזה");
   const name = cleanNickname(nickname);
   const [existing] = await db
     .select()
@@ -201,6 +201,7 @@ async function viewerOf(groupId: number): Promise<{ viewer: Viewer; group: typeo
   if (!group) throw new HttpError(404, "הקבוצה לא נמצאה");
 
   if (student) {
+    if (group.deletedAt) throw new HttpError(404, "הקבוצה לא נמצאה");
     const [member] = await db
       .select()
       .from(memberships)
