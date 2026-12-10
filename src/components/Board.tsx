@@ -2681,6 +2681,8 @@ export default function Board({ groupId }: { groupId: number }) {
                     color={topicColor}
                     onPick={(id) => {
                       setActiveLesson(id);
+                      // בתצוגה מרווחת הלחיצה מחליפה את השיעור המוצג.
+                      setExpandedLesson((cur) => (cur != null ? id : cur));
                       document.getElementById(`lesson-col-${id}`)?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
                     }}
                   />
