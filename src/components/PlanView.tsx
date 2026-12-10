@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useDialog } from "./dialog";
-import { ArrowRight, ChevronDown, ChevronUp, GripVertical, Plus, Redo2, Rocket, Trash2, Undo2 } from "lucide-react";
+import { ArrowRight, Pencil, Plus, Redo2, Rocket, Trash2, Undo2 } from "lucide-react";
 
 type Lesson = { id: number; title: string; goals: string; background: string; kind: string; hours: string | null };
 type Topic = { id: number; name: string; lessons: Lesson[] };
@@ -26,6 +26,18 @@ type Full = { plan: Plan; canEdit: boolean; topics: Topic[] };
 type Group = { id: number; name: string; className: string | null };
 type Drag = { type: "lesson" | "topic"; id: number } | null;
 
+// צבעי פסטל לנושאים: רקע הכרטיס וקו מתאר של הכדורים.
+const PASTELS = [
+  { bg: "#eaf1ff", line: "#bcd0f7" },
+  { bg: "#ffeee4", line: "#f8cdb4" },
+  { bg: "#e3f6ef", line: "#b5e3d2" },
+  { bg: "#f1ebfc", line: "#d5c6f2" },
+  { bg: "#fff6dc", line: "#f1dc9a" },
+  { bg: "#fde8e8", line: "#f4bfbf" },
+  { bg: "#e7f5e8", line: "#bfe0c3" },
+  { bg: "#fce8f2", line: "#f1bfd9" },
+];
+
 async function call(path: string, method: string, body?: unknown) {
   const res = await fetch(path, { method, cache: "no-store", headers: body ? { "content-type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
   const data = await res.json().catch(() => ({}));
@@ -46,6 +58,7 @@ export default function PlanView({ planId }: { planId: number }) {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [drag, setDrag] = useState<Drag>(null);
+  const [over, setOver] = useState<string | null>(null);
   const [openLesson, setOpenLesson] = useState<number | null>(null);
   const [groups, setGroups] = useState<Group[]>([]);
   const [groupId, setGroupId] = useState(groupParam ?? "");
@@ -156,65 +169,52 @@ export default function PlanView({ planId }: { planId: number }) {
 
   const clone = () => topics.map((t) => ({ ...t, lessons: [...t.lessons] }));
 
-  function moveLesson(lessonId: number, toTopicId: number, beforeLessonId: number | null) {
+  // גרירה: בתוך אותו נושא השיעור תופס את מקום היעד; בין נושאים הוא נכנס לפני היעד (או בסוף הנושא).
+  function moveLesson(lessonId: number, toTopicId: number, targetLessonId: number | null) {
     const next = clone();
     let moved: Lesson | undefined;
-    for (const t of next) {
+    let fromTopic = -1;
+    next.forEach((t, ti) => {
       const i = t.lessons.findIndex((l) => l.id === lessonId);
-      if (i >= 0) [moved] = t.lessons.splice(i, 1);
-    }
+      if (i >= 0) {
+        [moved] = t.lessons.splice(i, 1);
+        fromTopic = ti;
+      }
+    });
     const target = next.find((t) => t.id === toTopicId);
     if (!moved || !target) return;
-    const at = beforeLessonId ? target.lessons.findIndex((l) => l.id === beforeLessonId) : -1;
-    target.lessons.splice(at < 0 ? target.lessons.length : at, 0, moved);
-    persist(next);
-  }
-
-  function moveTopic(topicId: number, beforeTopicId: number | null) {
-    const next = clone();
-    const i = next.findIndex((t) => t.id === topicId);
-    if (i < 0) return;
-    const [moved] = next.splice(i, 1);
-    const at = beforeTopicId ? next.findIndex((t) => t.id === beforeTopicId) : -1;
-    next.splice(at < 0 ? next.length : at, 0, moved);
-    persist(next);
-  }
-
-  // כפתורי חץ: חלופה לגרירה (מגע, מקלדת). שיעור בקצה נושא עובר לנושא השכן.
-  function stepLesson(topicIdx: number, lessonIdx: number, dir: -1 | 1) {
-    const next = clone();
-    const from = next[topicIdx].lessons;
-    const target = lessonIdx + dir;
-    if (target >= 0 && target < from.length) {
-      [from[lessonIdx], from[target]] = [from[target], from[lessonIdx]];
-    } else {
-      const other = next[topicIdx + dir];
-      if (!other) return;
-      const [l] = from.splice(lessonIdx, 1);
-      if (dir === -1) other.lessons.push(l);
-      else other.lessons.unshift(l);
+    const original = topics.find((t) => t.id === toTopicId)?.lessons ?? [];
+    const sameTopic = next[fromTopic]?.id === toTopicId;
+    let at = target.lessons.length;
+    if (targetLessonId) {
+      at = sameTopic ? original.findIndex((l) => l.id === targetLessonId) : target.lessons.findIndex((l) => l.id === targetLessonId);
+      if (at < 0) at = target.lessons.length;
     }
+    target.lessons.splice(Math.min(at, target.lessons.length), 0, moved);
     persist(next);
   }
 
-  function stepTopic(i: number, dir: -1 | 1) {
+  function moveTopic(topicId: number, targetTopicId: number) {
     const next = clone();
-    if (i + dir < 0 || i + dir >= next.length) return;
-    [next[i], next[i + dir]] = [next[i + dir], next[i]];
+    const from = next.findIndex((t) => t.id === topicId);
+    const to = next.findIndex((t) => t.id === targetTopicId);
+    if (from < 0 || to < 0 || from === to) return;
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
     persist(next);
   }
 
-  async function removeLesson(topicIdx: number, lessonId: number) {
-    if (!(await dialog.confirm({ title: "הסרת שיעור", message: "להסיר את השיעור מהפריסה? אפשר לבטל בכפתור הביטול.", confirmLabel: "הסרה", danger: true }))) return;
-    const next = clone();
-    next[topicIdx].lessons = next[topicIdx].lessons.filter((l) => l.id !== lessonId);
-    persist(next);
+  // הסרה בגרירה לפח: אין אישור על שיעור בודד כי אפשר לבטל; נושא עם שיעורים מבקש אישור.
+  function removeLessonById(lessonId: number) {
+    persist(clone().map((t) => ({ ...t, lessons: t.lessons.filter((l) => l.id !== lessonId) })));
+    setOpenLesson((o) => (o === lessonId ? null : o));
   }
 
-  async function removeTopic(topicIdx: number) {
-    const t = topics[topicIdx];
-    if (!(await dialog.confirm({ title: "הסרת נושא", message: `להסיר את הנושא "${t.name}"${t.lessons.length ? ` ואת ${t.lessons.length} השיעורים שבו` : ""}? אפשר לבטל בכפתור הביטול.`, confirmLabel: "הסרה", danger: true }))) return;
-    persist(clone().filter((_, i) => i !== topicIdx));
+  async function removeTopicById(topicId: number) {
+    const t = topics.find((x) => x.id === topicId);
+    if (!t) return;
+    if (t.lessons.length > 0 && !(await dialog.confirm({ title: "הסרת נושא", message: `להסיר את הנושא "${t.name}" ואת ${t.lessons.length} השיעורים שבו? אפשר לבטל בכפתור הביטול.`, confirmLabel: "הסרה", danger: true }))) return;
+    persist(clone().filter((x) => x.id !== topicId));
   }
 
   async function act(fn: () => Promise<void>) {
@@ -314,7 +314,7 @@ export default function PlanView({ planId }: { planId: number }) {
   const tags = [plan.subject, plan.grade && `כיתה ${plan.grade}`, plan.sector, plan.textbook].filter(Boolean) as string[];
 
   return (
-    <div className="mx-auto max-w-4xl px-5 py-6">
+    <div className="mx-auto max-w-6xl px-5 py-5">
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <Link href={back} className="btn btn-ghost !py-1.5">
           <ArrowRight size={18} strokeWidth={2} /> {isCatalog ? "לקטלוג" : "לרצף"}
@@ -336,7 +336,7 @@ export default function PlanView({ planId }: { planId: number }) {
           {topics.length} נושאים · {lessonsTotal} שיעורים
         </span>
       </div>
-      {plan.description && <p className="mt-2 text-sm text-muted">{plan.description}</p>}
+      {plan.description && <p className="mt-2 line-clamp-2 text-sm text-muted" title={plan.description}>{plan.description}</p>}
 
       {/* פעולה ראשית לפי מצב */}
       <div className="mt-4 rounded-2xl bg-page p-4">
@@ -417,19 +417,6 @@ export default function PlanView({ planId }: { planId: number }) {
           )}
         </div>
       )}
-      {canEdit && (
-        <div className="mt-3 flex flex-wrap items-center gap-2" role="toolbar" aria-label="ביטול וחזרה">
-          <button type="button" className="btn btn-ghost !py-1 text-sm" disabled={undoStack.length === 0} onClick={undo} data-tip="ביטול השינוי האחרון (Ctrl+Z)">
-            <Undo2 size={16} strokeWidth={2} /> ביטול
-          </button>
-          <button type="button" className="btn btn-ghost !py-1 text-sm" disabled={redoStack.length === 0} onClick={redo} data-tip="החזרת השינוי שבוטל (Ctrl+Shift+Z)">
-            <Redo2 size={16} strokeWidth={2} /> חזרה
-          </button>
-          <button type="button" className="btn btn-ghost !py-1 text-sm" disabled={undoStack.length === 0} onClick={undoAll} data-tip="חזרה למצב שבו הפריסה נפתחה">
-            ביטול כל השינויים
-          </button>
-        </div>
-      )}
       {canEdit && isCatalog && <CatalogMeta plan={plan} onSave={saveMeta} onDelete={removePlan} />}
       {canEdit && personalDraft && (
         <div className="mt-2 flex justify-end">
@@ -439,116 +426,176 @@ export default function PlanView({ planId }: { planId: number }) {
         </div>
       )}
 
-      <ol className="mt-5 flex flex-col gap-3">
-        {topics.map((t, ti) => (
-          <li
-            key={t.id}
-            className={`rounded-2xl border bg-white ${drag?.type === "topic" && drag.id === t.id ? "opacity-50" : ""} border-line`}
-            onDragOver={(e) => canEdit && drag && e.preventDefault()}
-            onDrop={(e) => {
-              if (!canEdit || !drag) return;
-              e.preventDefault();
-              if (drag.type === "topic") moveTopic(drag.id, t.id);
-              else moveLesson(drag.id, t.id, null);
-              setDrag(null);
-            }}
-          >
-            <div className="flex items-center gap-1.5 border-b border-line px-3 py-2">
-              {canEdit && (
-                <span
-                  draggable
+      <div className="mt-4 grid items-start gap-4 lg:grid-cols-[1fr_11rem]">
+        <ol className="grid gap-3 md:grid-cols-2">
+          {topics.map((t, ti) => {
+            const color = PASTELS[ti % PASTELS.length];
+            const open = t.lessons.find((l) => l.id === openLesson);
+            return (
+              <li
+                key={t.id}
+                className={`rounded-3xl p-3 transition ${drag?.type === "topic" && drag.id === t.id ? "opacity-50" : ""} ${over === `t${t.id}` ? "ring-2 ring-blue" : ""}`}
+                style={{ background: color.bg }}
+                onDragOver={(e) => {
+                  if (!canEdit || !drag) return;
+                  e.preventDefault();
+                  setOver(`t${t.id}`);
+                }}
+                onDragLeave={() => setOver((o) => (o === `t${t.id}` ? null : o))}
+                onDrop={(e) => {
+                  if (!canEdit || !drag) return;
+                  e.preventDefault();
+                  if (drag.type === "topic") moveTopic(drag.id, t.id);
+                  else moveLesson(drag.id, t.id, null);
+                  setDrag(null);
+                  setOver(null);
+                }}
+              >
+                <div
+                  className={`mb-2 flex items-center gap-2 px-1 ${canEdit ? "cursor-grab" : ""}`}
+                  draggable={canEdit}
                   onDragStart={() => setDrag({ type: "topic", id: t.id })}
-                  onDragEnd={() => setDrag(null)}
-                  className="cursor-grab text-muted"
-                  data-tip="גרירה לשינוי סדר הנושאים"
-                  aria-hidden
+                  onDragEnd={() => (setDrag(null), setOver(null))}
+                  data-tip={canEdit ? "אפשר לגרור את הנושא כדי לשנות את הסדר" : undefined}
                 >
-                  <GripVertical size={18} strokeWidth={2} />
-                </span>
-              )}
-              <h2 className="text-base font-bold">{t.name}</h2>
-              <span className="text-xs text-muted">{t.lessons.length} שיעורים</span>
-              {canEdit && (
-                <span className="ms-auto flex items-center gap-0.5">
-                  <button type="button" className="btn-icon" aria-label="העברת הנושא למעלה" disabled={ti === 0} onClick={() => stepTopic(ti, -1)}>
-                    <ChevronUp size={16} strokeWidth={2} />
-                  </button>
-                  <button type="button" className="btn-icon" aria-label="העברת הנושא למטה" disabled={ti === topics.length - 1} onClick={() => stepTopic(ti, 1)}>
-                    <ChevronDown size={16} strokeWidth={2} />
-                  </button>
-                  <button type="button" className="btn btn-ghost !px-2 !py-0.5 text-xs" onClick={() => renameTopic(t)}>
-                    שינוי שם
-                  </button>
-                  <button type="button" className="btn-icon" aria-label="הסרת הנושא" onClick={() => removeTopic(ti)}>
-                    <Trash2 size={16} strokeWidth={2} />
-                  </button>
-                </span>
-              )}
-            </div>
-            <ul className="flex flex-col py-1">
-              {t.lessons.map((l, li) => (
-                <li
-                  key={l.id}
-                  className={drag?.type === "lesson" && drag.id === l.id ? "opacity-40" : ""}
-                  onDragOver={(e) => canEdit && drag?.type === "lesson" && e.preventDefault()}
-                  onDrop={(e) => {
-                    if (!canEdit || drag?.type !== "lesson") return;
-                    e.preventDefault();
-                    e.stopPropagation();
-                    moveLesson(drag.id, t.id, l.id);
-                    setDrag(null);
-                  }}
-                >
-                  <div className="flex items-center gap-1.5 px-3 py-1.5 hover:bg-page">
-                    {canEdit && (
-                      <span draggable onDragStart={() => setDrag({ type: "lesson", id: l.id })} onDragEnd={() => setDrag(null)} className="cursor-grab text-muted" aria-hidden>
-                        <GripVertical size={16} strokeWidth={2} />
-                      </span>
-                    )}
-                    <button type="button" className="flex-1 text-start" aria-expanded={openLesson === l.id} onClick={() => setOpenLesson(openLesson === l.id ? null : l.id)}>
-                      {l.title}
-                      {l.kind === "extension" && <span className="ms-2 rounded-full bg-page px-2 text-[0.7rem] text-muted">הרחבה</span>}
-                      {l.hours && <span className="ms-2 text-xs text-muted">{l.hours} שעות</span>}
+                  <h2 className="text-base font-bold leading-snug">{t.name}</h2>
+                  <span className="text-xs text-muted">{t.lessons.length}</span>
+                  {canEdit && (
+                    <button type="button" className="btn-icon ms-auto !p-1" aria-label="שינוי שם הנושא" onClick={() => renameTopic(t)}>
+                      <Pencil size={14} strokeWidth={2} />
                     </button>
-                    {canEdit && (
-                      <span className="flex items-center gap-0.5">
-                        <button type="button" className="btn-icon" aria-label="העברת השיעור למעלה" disabled={ti === 0 && li === 0} onClick={() => stepLesson(ti, li, -1)}>
-                          <ChevronUp size={16} strokeWidth={2} />
-                        </button>
-                        <button type="button" className="btn-icon" aria-label="העברת השיעור למטה" disabled={ti === topics.length - 1 && li === t.lessons.length - 1} onClick={() => stepLesson(ti, li, 1)}>
-                          <ChevronDown size={16} strokeWidth={2} />
-                        </button>
-                        <button type="button" className="btn-icon" aria-label="הסרת השיעור" onClick={() => removeLesson(ti, l.id)}>
-                          <Trash2 size={16} strokeWidth={2} />
-                        </button>
-                      </span>
-                    )}
-                  </div>
-                  {openLesson === l.id && <LessonPanel lesson={l} canEdit={canEdit} onSave={(patch) => saveLesson(l, patch)} />}
-                </li>
-              ))}
-              {t.lessons.length === 0 && <li className="px-3 py-2 text-sm text-muted">אין שיעורים. אפשר לגרור לכאן שיעור.</li>}
-            </ul>
-            {canEdit && (
-              <div className="border-t border-line px-3 py-1.5">
-                <button type="button" className="btn btn-ghost !py-0.5 text-sm" onClick={() => addLesson(t.id)}>
-                  <Plus size={14} strokeWidth={2} /> שיעור
-                </button>
-              </div>
-            )}
-          </li>
-        ))}
-      </ol>
-      {canEdit && (
-        <button type="button" className="btn btn-ghost mt-3" onClick={addTopic}>
-          <Plus size={16} strokeWidth={2} /> נושא חדש
-        </button>
-      )}
+                  )}
+                </div>
+                <ul className="flex flex-wrap gap-1.5">
+                  {t.lessons.map((l) => (
+                    <li key={l.id} className="max-w-full">
+                      <button
+                        type="button"
+                        draggable={canEdit}
+                        aria-expanded={openLesson === l.id}
+                        onClick={() => setOpenLesson(openLesson === l.id ? null : l.id)}
+                        onDragStart={(e) => {
+                          e.stopPropagation();
+                          setDrag({ type: "lesson", id: l.id });
+                        }}
+                        onDragEnd={() => (setDrag(null), setOver(null))}
+                        onDragOver={(e) => {
+                          if (!canEdit || drag?.type !== "lesson") return;
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setOver(`l${l.id}`);
+                        }}
+                        onDrop={(e) => {
+                          if (!canEdit || drag?.type !== "lesson") return;
+                          e.preventDefault();
+                          e.stopPropagation();
+                          moveLesson(drag.id, t.id, l.id);
+                          setDrag(null);
+                          setOver(null);
+                        }}
+                        className={`max-w-full rounded-2xl border bg-white px-3 py-1.5 text-start text-sm leading-snug shadow-sm transition hover:shadow ${l.kind === "extension" ? "border-dashed" : ""} ${drag?.type === "lesson" && drag.id === l.id ? "opacity-40" : ""} ${over === `l${l.id}` ? "ring-2 ring-blue" : ""} ${openLesson === l.id ? "ring-2 ring-blue-dark" : ""} ${canEdit ? "cursor-grab" : ""}`}
+                        style={{ borderColor: color.line }}
+                        title={l.kind === "extension" ? "שיעור הרחבה" : undefined}
+                      >
+                        {l.title}
+                      </button>
+                    </li>
+                  ))}
+                  {canEdit && (
+                    <li>
+                      <button
+                        type="button"
+                        className="rounded-2xl border border-dashed bg-white/60 px-3 py-1.5 text-sm text-muted transition hover:bg-white"
+                        style={{ borderColor: color.line }}
+                        onClick={() => addLesson(t.id)}
+                        aria-label="הוספת שיעור"
+                        data-tip="הוספת שיעור"
+                      >
+                        <Plus size={14} strokeWidth={2} />
+                      </button>
+                    </li>
+                  )}
+                </ul>
+                {open && (
+                  <LessonPanel
+                    key={open.id}
+                    lesson={open}
+                    canEdit={canEdit}
+                    onSave={(patch) => saveLesson(open, patch)}
+                    footer={
+                      canEdit && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <label className="flex items-center gap-2">
+                            <span className="text-muted">העברה לנושא</span>
+                            <select className="field !w-auto" value={t.id} onChange={(e) => moveLesson(open.id, Number(e.target.value), null)}>
+                              {topics.map((x) => (
+                                <option key={x.id} value={x.id}>
+                                  {x.name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <button type="button" className="btn btn-ghost !py-1 text-coral" onClick={() => removeLessonById(open.id)}>
+                            <Trash2 size={14} strokeWidth={2} /> הסרת השיעור
+                          </button>
+                        </div>
+                      )
+                    }
+                  />
+                )}
+              </li>
+            );
+          })}
+          {canEdit && (
+            <li>
+              <button type="button" className="flex h-full min-h-20 w-full items-center justify-center gap-1 rounded-3xl border-2 border-dashed border-line text-sm text-muted transition hover:bg-page" onClick={addTopic}>
+                <Plus size={16} strokeWidth={2} /> נושא חדש
+              </button>
+            </li>
+          )}
+        </ol>
+
+        {canEdit && (
+          <aside className="flex flex-col gap-2 lg:sticky lg:top-4" aria-label="כלי עריכה">
+            <div
+              className={`flex min-h-28 flex-col items-center justify-center gap-1 rounded-3xl border-2 border-dashed p-3 text-center text-sm transition ${over === "trash" ? "border-coral bg-coral/10 text-coral" : "border-line bg-white text-muted"}`}
+              onDragOver={(e) => {
+                if (!drag) return;
+                e.preventDefault();
+                setOver("trash");
+              }}
+              onDragLeave={() => setOver((o) => (o === "trash" ? null : o))}
+              onDrop={(e) => {
+                if (!drag) return;
+                e.preventDefault();
+                if (drag.type === "lesson") removeLessonById(drag.id);
+                else removeTopicById(drag.id);
+                setDrag(null);
+                setOver(null);
+              }}
+            >
+              <Trash2 size={26} strokeWidth={2} />
+              <span>גוררים לכאן כדי להסיר</span>
+            </div>
+            <div className="flex gap-2 lg:flex-col" role="toolbar" aria-label="ביטול וחזרה">
+              <button type="button" className="btn btn-ghost !py-1 text-sm" disabled={undoStack.length === 0} onClick={undo} data-tip="ביטול השינוי האחרון (Ctrl+Z)">
+                <Undo2 size={16} strokeWidth={2} /> ביטול
+              </button>
+              <button type="button" className="btn btn-ghost !py-1 text-sm" disabled={redoStack.length === 0} onClick={redo} data-tip="החזרת השינוי שבוטל (Ctrl+Shift+Z)">
+                <Redo2 size={16} strokeWidth={2} /> חזרה
+              </button>
+              <button type="button" className="btn btn-ghost !py-1 text-sm" disabled={undoStack.length === 0} onClick={undoAll} data-tip="חזרה למצב שבו הפריסה נפתחה">
+                ביטול הכול
+              </button>
+            </div>
+          </aside>
+        )}
+      </div>
     </div>
   );
 }
 
-function LessonPanel({ lesson, canEdit, onSave }: { lesson: Lesson; canEdit: boolean; onSave: (patch: Partial<Lesson>) => void }) {
+function LessonPanel({ lesson, canEdit, onSave, footer }: { lesson: Lesson; canEdit: boolean; onSave: (patch: Partial<Lesson>) => void; footer?: React.ReactNode }) {
   const [title, setTitle] = useState(lesson.title);
   const [goals, setGoals] = useState(lesson.goals);
   const [background, setBackground] = useState(lesson.background);
@@ -556,7 +603,7 @@ function LessonPanel({ lesson, canEdit, onSave }: { lesson: Lesson; canEdit: boo
 
   if (!canEdit) {
     return (
-      <div className="mx-3 mb-2 flex flex-col gap-2 rounded-xl bg-page p-3 text-sm">
+      <div className="mt-3 flex flex-col gap-2 rounded-2xl bg-white p-3 text-sm">
         {lesson.goals && (
           <div>
             <p className="mb-0.5 font-medium">מה נלמד</p>
@@ -575,7 +622,7 @@ function LessonPanel({ lesson, canEdit, onSave }: { lesson: Lesson; canEdit: boo
     );
   }
   return (
-    <div className="mx-3 mb-2 grid gap-2 rounded-xl bg-page p-3 text-sm">
+    <div className="mt-3 grid gap-2 rounded-2xl bg-white p-3 text-sm">
       <label className="flex flex-col gap-1">
         <span className="text-muted">כותרת</span>
         <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} onBlur={() => title.trim() && title !== lesson.title && onSave({ title })} />
@@ -600,6 +647,7 @@ function LessonPanel({ lesson, canEdit, onSave }: { lesson: Lesson; canEdit: boo
         </span>
         <textarea className="field min-h-40" value={background} onChange={(e) => setBackground(e.target.value)} onBlur={() => background !== lesson.background && onSave({ background })} />
       </label>
+      {footer}
     </div>
   );
 }
