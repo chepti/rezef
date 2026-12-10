@@ -158,6 +158,7 @@ function SortableFolder({
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           data-tip="ארכיון או פח"
+          style={{ position: "absolute" }}
           onPointerDown={stop}
           onMouseDown={stop}
           onTouchStart={stop}
