@@ -1,5 +1,6 @@
 "use client";
 
+import { durationLabel } from "@/lib/duration";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ArrowRight, ExternalLink, Eye } from "lucide-react";
@@ -23,7 +24,6 @@ type Shared = {
   lessons: Array<{ id: number; title: string; topicId: number | null; goals: string; items: SharedItem[] }>;
 };
 
-const DURATION: Record<string, string> = { five: "5 דק׳", quarter: "רבע שעה", half: "חצי שעה", lesson: "שיעור", double: "שני שיעורים" };
 
 // רצף משותף של מורה אחרת, לקריאה בלבד: נושאים, שיעורים ופריטים.
 export default function SharedSequence({ groupId }: { groupId: number }) {
@@ -127,7 +127,7 @@ export default function SharedSequence({ groupId }: { groupId: number }) {
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium">{item.title}</span>
-                        <span className="block truncate text-[0.7rem] text-muted">{[type, item.phase, item.duration ? DURATION[item.duration] : null].filter(Boolean).join(" · ")}</span>
+                        <span className="block truncate text-[0.7rem] text-muted">{[type, item.phase, durationLabel(item.duration)].filter(Boolean).join(" · ")}</span>
                       </span>
                       <ExternalLink size={14} strokeWidth={2} className="shrink-0 text-muted" />
                     </span>

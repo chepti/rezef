@@ -30,6 +30,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
+import { durationLabel, minutesOf } from "@/lib/duration";
 import { chime, clock, DrawLayer, ToolButtons, ToolWindows, useToolWindows } from "./board-lesson-tools";
 
 type ModeItem = {
@@ -160,9 +161,7 @@ const stepZoom = (cur: number, dir: 1 | -1) => {
 // בקרים צפים: לבן שקוף למחצה עם טשטוש, כדי שלא יסתירו את התוכן.
 const FLOAT = "rounded-full bg-white/85 shadow-md backdrop-blur";
 
-const MINUTES: Record<string, number> = { five: 5, quarter: 15, half: 30, lesson: 45, double: 90 };
-const DURATION_LABEL: Record<string, string> = { five: "חמש דקות", quarter: "רבע שעה", half: "חצי שעה", lesson: "שיעור", double: "שני שיעורים" };
-const plannedSeconds = (li: ModeItem) => (li.duration ? (MINUTES[li.duration] ?? 0) * 60 : 0);
+const plannedSeconds = (li: ModeItem) => minutesOf(li.duration) * 60;
 
 function readShown(lessonId: number): number[] {
   try {
@@ -596,7 +595,7 @@ export default function LessonMode({
                       <button type="button" className="min-w-0 flex-1 text-start" onClick={() => go(i)} aria-current={active}>
                         <span className={`block truncate text-sm ${active ? "font-bold" : "font-medium"} ${done && !active ? "text-muted" : ""}`}>{li.item.title}</span>
                         <span className="block truncate text-[0.7rem] text-muted">
-                          {[li.item.contentType, li.phase, li.duration ? DURATION_LABEL[li.duration] : null].filter(Boolean).join(" · ")}
+                          {[li.item.contentType, li.phase, durationLabel(li.duration)].filter(Boolean).join(" · ")}
                         </span>
                       </button>
                     </div>
@@ -817,7 +816,7 @@ export default function LessonMode({
               <div className={`${FLOAT} flex items-center gap-1 py-1 pe-1.5 ps-4 ${over ? "ring-2 ring-coral" : ""}`}>
                 <span
                   className={`text-xl font-bold tabular-nums ${over ? "text-coral" : "text-blue-dark"}`}
-                  data-tip={over ? "עברנו את הזמן שתוכנן לפריט" : `נותר מתוך ${DURATION_LABEL[current.duration ?? ""] ?? ""}`}
+                  data-tip={over ? "עברנו את הזמן שתוכנן לפריט" : `נותר מתוך ${durationLabel(current.duration)}`}
                   role="timer"
                 >
                   {clock(remaining)}

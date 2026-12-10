@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { deleteLessonItem, moveLessonItem, updateLessonItem } from "@/lib/board";
+import { DURATION_PATTERN } from "@/lib/duration";
 import { numId, readJson, withTeacher } from "@/lib/http";
 
 const schema = z.object({
@@ -9,7 +10,7 @@ const schema = z.object({
   isAssignment: z.boolean().optional(),
   featured: z.boolean().optional(),
   shareNote: z.boolean().optional(),
-  duration: z.enum(["five", "quarter", "half", "lesson", "double"]).nullable().optional(),
+  duration: z.string().regex(DURATION_PATTERN).nullable().optional(),
   move: z.object({ lessonId: z.number().int().positive(), index: z.number().int().min(0) }).optional(),
 });
 

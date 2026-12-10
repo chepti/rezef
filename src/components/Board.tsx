@@ -24,6 +24,8 @@ import { CSS } from "@dnd-kit/utilities";
 import TopicBar, { type Topic, topicTint } from "./board-topics";
 import { ScrollArrows, LessonTimeline } from "./board-scroller";
 import FlowGuide from "./board-flow";
+import LessonView from "./board-lesson-view";
+import { minutesOf } from "@/lib/duration";
 import YearTimeline from "./board-year";
 import Tour, { startTour } from "./Tour";
 import { BOARD_TOUR } from "@/lib/tours";
@@ -86,6 +88,7 @@ import {
   UserRoundCheck,
   Video,
   X,
+  Maximize2,
 } from "lucide-react";
 
 type Item = {
@@ -362,7 +365,8 @@ function ItemRow({
   const [draft, setDraft] = useState(li.item.title);
   const itemType = typeOf(li.item);
   const TypeIcon = TYPE_ICON[itemType] ?? FileGeneric;
-  const duration = DURATIONS.find((d) => d.key === li.duration);
+  const durMin = minutesOf(li.duration);
+  const duration = durMin ? { label: `${durMin} דקות` } : undefined;
   const stop = (e: React.PointerEvent) => e.stopPropagation();
 
   // רקע טקסטואלי מהפריסה: כרטיס משלו, בלי קישור, תצוגה מקדימה או פרסום.
@@ -800,6 +804,7 @@ function LessonColumn({
   onAddImages,
   onPublishLesson,
   onPresent,
+  onExpand,
   onToggleOpen,
   onDelete,
   actCounts,
@@ -839,6 +844,7 @@ function LessonColumn({
   onAddImages: (files: File[]) => void;
   onPublishLesson: () => void;
   onPresent: () => void;
+  onExpand: () => void;
   onToggleOpen: () => void;
 }) {
   // אותו אלמנט הוא גם יעד לשחרור פריטים (lesson-) וגם שיעור שאפשר לסדר בגרירה (ls-).
@@ -926,6 +932,9 @@ function LessonColumn({
             <Eye size={16} strokeWidth={2} />
           </span>
         )}
+        <button type="button" className="btn-icon shrink-0 !p-1.5" data-tip="תצוגה מרווחת של השיעור" aria-label="תצוגה מרווחת" onClick={onExpand}>
+          <Maximize2 size={16} strokeWidth={2} />
+        </button>
         {lesson.items.length > 0 && (
           <button
             type="button"
@@ -1780,6 +1789,8 @@ export default function Board({ groupId }: { groupId: number }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [activeLesson, setActiveLesson] = useState<number | null>(null);
+  // תצוגה מרווחת של שיעור אחד (מחליפה את שורת העמודות, והמאגר נשאר למטה).
+  const [expandedLesson, setExpandedLesson] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
   const [presenting, setPresenting] = useState<number | null>(null);
   const [subCounts, setSubCounts] = useState<SubCounts>({ members: 0, counts: {} });
@@ -2679,6 +2690,26 @@ export default function Board({ groupId }: { groupId: number }) {
                 </button>
               </div>
 
+              {expandedLesson != null && visibleLessons.some((l) => l.id === expandedLesson) ? (
+                (() => {
+                  const l = visibleLessons.find((x) => x.id === expandedLesson)!;
+                  return (
+                    <LessonView
+                      lesson={l}
+                      color={topicColor}
+                      dropTarget={overLesson === l.id && dragKind === "item"}
+                      onClose={() => setExpandedLesson(null)}
+                      onPresent={() => setPresenting(l.id)}
+                      onItemChange={itemChange}
+                      onItemDelete={itemDelete}
+                      onPreview={(id) => {
+                        const li = l.items.find((x) => x.id === id);
+                        if (li) setPreviewFor(li);
+                      }}
+                    />
+                  );
+                })()
+              ) : (
               <div className="relative">
                 <ScrollArrows scrollRef={scrollRef} watchKey={`${currentTopicId}-${visibleLessons.length}`} color={topicColor} />
                 <div ref={scrollRef} className="overflow-x-auto no-scrollbar py-2">
@@ -2706,6 +2737,10 @@ export default function Board({ groupId }: { groupId: number }) {
                           onItemRename={itemRename}
                           onPublishLesson={() => setPublishLessonFor(l)}
                           onPresent={() => setPresenting(l.id)}
+                          onExpand={() => {
+                            setActiveLesson(l.id);
+                            setExpandedLesson(l.id);
+                          }}
                           onToggleOpen={() => toggleLessonOpen(l)}
                           onDelete={() => deleteLessonFlow(l)}
                           subCounts={subCounts}
@@ -2732,6 +2767,7 @@ export default function Board({ groupId }: { groupId: number }) {
                   </SortableContext>
                 </div>
               </div>
+              )}
             </section>
           </div>
 
