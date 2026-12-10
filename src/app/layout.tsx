@@ -5,6 +5,7 @@ import { CircleHelp, MessageSquare } from "lucide-react";
 import { Rubik } from "next/font/google";
 import HeaderAuth from "@/components/HeaderAuth";
 import { DialogProvider } from "@/components/dialog";
+import HeaderNav from "@/components/HeaderNav";
 import "./globals.css";
 
 const rubik = Rubik({
@@ -29,6 +30,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               <Image src="/logo.png" alt="חומר פתוח" width={96} height={48} priority />
               <span className="text-3xl font-extrabold leading-none tracking-tight">הרצף</span>
             </Link>
+            <span className="rounded-full bg-coral/15 px-2.5 py-0.5 text-xs font-bold tracking-wider text-coral" data-tip="המערכת בשלבי פיתוח: נשמח לשמוע מה עובד ומה לא" data-tip-pos="below">
+              BETA
+            </span>
+            <HeaderNav />
             <div className="ms-auto flex items-center gap-3">
               <Link href="/help" className="btn btn-ghost !py-1.5" data-tip-pos="below" data-tip="מדריך, שאלות נפוצות וסיור מודרך" aria-label="עזרה">
                 <CircleHelp size={18} strokeWidth={2} /> עזרה
