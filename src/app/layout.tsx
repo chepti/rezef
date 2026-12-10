@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
+import { Suspense } from "react";
 import { CircleHelp, MessageSquare } from "lucide-react";
 import { Rubik } from "next/font/google";
 import HeaderAuth from "@/components/HeaderAuth";
@@ -33,7 +34,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <span className="rounded-full bg-coral/15 px-2.5 py-0.5 text-xs font-bold tracking-wider text-coral" data-tip="המערכת בשלבי פיתוח: נשמח לשמוע מה עובד ומה לא" data-tip-pos="below">
               BETA
             </span>
-            <HeaderNav />
+            <Suspense fallback={null}>
+              <HeaderNav />
+            </Suspense>
             <div className="ms-auto flex items-center gap-3">
               <Link href="/help" className="btn btn-ghost !py-1.5" data-tip-pos="below" data-tip="מדריך, שאלות נפוצות וסיור מודרך" aria-label="עזרה">
                 <CircleHelp size={18} strokeWidth={2} /> עזרה
