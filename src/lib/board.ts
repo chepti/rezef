@@ -79,7 +79,7 @@ export function cleanTags(tags: string[] | undefined): string[] {
 export async function updateGroup(
   groupId: number,
   teacherId: number,
-  patch: { name?: string; className?: string | null; subjectName?: string | null; tags?: string[] },
+  patch: { name?: string; className?: string | null; subjectName?: string | null; tags?: string[]; color?: string | null },
 ) {
   const db = await getDb();
   await ownedGroup(groupId, teacherId);
@@ -91,6 +91,7 @@ export async function updateGroup(
   }
   if (patch.className !== undefined) set.className = patch.className?.trim() || null;
   if (patch.subjectName !== undefined) set.subjectName = patch.subjectName?.trim() || null;
+  if (patch.color !== undefined) set.color = patch.color;
   if (patch.tags !== undefined) set.tags = cleanTags(patch.tags);
   if (Object.keys(set).length === 0) return;
   await db.update(groups).set(set).where(eq(groups.id, groupId));

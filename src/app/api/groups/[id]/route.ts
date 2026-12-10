@@ -7,6 +7,7 @@ const schema = z.object({
   className: z.string().max(30).nullable().optional(),
   subjectName: z.string().max(60).nullable().optional(),
   tags: z.array(z.string().max(30)).max(12).optional(),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(),
   state: z.enum(["active", "archived", "trashed"]).optional(),
 });
 

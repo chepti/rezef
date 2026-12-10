@@ -9,7 +9,6 @@ import {
   Archive,
   ArchiveRestore,
   ArrowLeft,
-  ArrowRight,
   BookOpen,
   ChevronDown,
   CircleHelp,
@@ -43,6 +42,7 @@ type Group = {
   archivedAt?: string | null;
   deletedAt?: string | null;
   sortOrder?: number | null;
+  color?: string | null;
 };
 
 type GroupState = "active" | "archived" | "trashed";
@@ -93,21 +93,107 @@ function Ring({ value, max, color, label, tip }: { value: number; max: number; c
   );
 }
 
+const FOLDER_COLORS = ["#6685f0", "#34b3a0", "#4aa66a", "#c98f0a", "#fb8255", "#fb6965", "#d9649a", "#9b7ede", "#64748b"];
+
+// אחרי גרירה הדפדפן שולח לחיצה על הקישור; מתעלמים ממנה כדי שהרצף לא ייפתח.
+let lastDragEnd = 0;
+export const markDragEnd = () => {
+  lastDragEnd = Date.now();
+};
+
 // תיקייה: לשונית בפינת ההתחלה וגוף מעוגל. התיקייה הפעילה ביותר צבועה בכחול המותג, השאר לבנות.
 // הלשונית יושבת מעל קו המסגרת של הגוף ומכסה אותו, כדי שלא יהיה קו מפריד בין השניים.
-function Folder({ g, s, active }: { g: Group; s: GroupStat | undefined; active: boolean }) {
-  const tone = active ? "bg-blue border-blue text-white" : "bg-white border-line text-ink";
-  const chip = active ? "bg-white/20 text-white" : "bg-blue-soft text-blue-dark";
-  const fact = active ? "text-white/90" : "text-muted";
+// כל הכרטיס לחיץ (קישור מתוח על הכותרת), והתפריט הוא כפתור אחות ולא בתוך הקישור.
+// אפשר לגרור את התיקייה כדי לסדר.
+function SortableFolder({
+  g,
+  s,
+  active,
+  menuOpen,
+  onMenu,
+  onState,
+  onColor,
+}: {
+  g: Group;
+  s: GroupStat | undefined;
+  active: boolean;
+  menuOpen: boolean;
+  onMenu: (open: boolean) => void;
+  onState: (state: GroupState) => void;
+  onColor: (color: string | null) => void;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: g.id });
+  const style = { transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.6 : 1, zIndex: isDragging || menuOpen ? 30 : undefined };
+  const filled = active || !!g.color;
+  const paint = g.color ? { backgroundColor: g.color, borderColor: g.color } : undefined;
+  const tone = filled ? "bg-blue border-blue text-white" : "bg-white border-line text-ink";
+  const chip = filled ? "bg-white/20 text-white" : "bg-blue-soft text-blue-dark";
+  const fact = filled ? "text-white/90" : "text-muted";
+  const item = "flex w-full items-center gap-2 px-4 py-2.5 text-sm text-ink hover:bg-blue-soft text-start";
+  const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   return (
-    <Link href={`/g/${g.id}`} draggable={false} className="group relative block pt-8 transition-transform hover:-translate-y-1">
+    <div ref={setNodeRef} style={style} className="group relative pt-8 touch-manipulation" data-menu-root {...attributes} role="group" tabIndex={-1} {...listeners}>
       <span
-        className={`absolute top-0 start-0 z-10 h-[2.3rem] min-w-24 px-4 rounded-t-2xl border border-b-0 text-xs flex items-center ${tone} ${active ? "text-white/90" : "text-muted"}`}
+        className={`absolute top-0 start-0 z-10 h-[2.3rem] min-w-24 px-4 rounded-t-2xl border border-b-0 text-xs flex items-center ${tone} ${filled ? "text-white/90" : "text-muted"}`}
+        style={paint}
       >
         {schoolYearLabel(g.schoolYear)}
       </span>
-      <div className={`relative rounded-3xl rounded-ss-lg border shadow-sm group-hover:shadow-md transition-shadow p-5 flex flex-col gap-3 min-h-44 ${tone}`}>
-        <h2 className="text-xl font-bold leading-snug pe-8">{g.name}</h2>
+      <div className={`relative rounded-3xl rounded-ss-lg border shadow-sm group-hover:shadow-md transition-shadow p-5 flex flex-col gap-3 min-h-44 h-full ${tone}`} style={paint}>
+        <h2 className="text-xl font-bold leading-snug pe-10">
+          <Link
+            href={`/g/${g.id}`}
+            draggable={false}
+            onClick={(e) => {
+              if (Date.now() - lastDragEnd < 500) e.preventDefault();
+            }}
+            className="after:absolute after:inset-0 after:rounded-3xl"
+          >
+            {g.name}
+          </Link>
+        </h2>
+        <button
+          type="button"
+          aria-label="אפשרויות לקבוצה"
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          data-tip="ארכיון או פח"
+          onPointerDown={stop}
+          onMouseDown={stop}
+          onTouchStart={stop}
+          onClick={() => onMenu(!menuOpen)}
+          className={`absolute top-3 end-3 z-20 grid place-items-center size-9 rounded-full transition-colors ${
+            filled ? "text-white hover:bg-white/25" : "text-muted hover:bg-blue-soft hover:text-ink"
+          } ${menuOpen ? (filled ? "bg-white/25" : "bg-blue-soft") : ""}`}
+        >
+          <EllipsisVertical size={20} strokeWidth={2} />
+        </button>
+        {menuOpen && (
+          <div role="menu" onPointerDown={stop} onMouseDown={stop} onTouchStart={stop} className="absolute top-12 end-3 z-30 w-56 overflow-hidden rounded-2xl border border-line bg-white shadow-lg">
+            <button role="menuitem" className={item} onClick={() => onState("archived")}>
+              <Archive size={16} strokeWidth={2} /> העברה לארכיון
+            </button>
+            <button role="menuitem" className={`${item} text-coral`} onClick={() => onState("trashed")}>
+              <Trash2 size={16} strokeWidth={2} /> העברה לפח
+            </button>
+            <div className="border-t border-line px-4 py-3">
+              <p className="text-xs text-muted mb-2">צבע התיקייה</p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" aria-label="צבע ברירת מחדל" data-tip="ברירת מחדל" onClick={() => onColor(null)} className={`size-6 rounded-full border border-line bg-white ${!g.color ? "ring-2 ring-offset-2 ring-ink/40" : ""}`} />
+                {FOLDER_COLORS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    aria-label={`צבע ${c}`}
+                    onClick={() => onColor(c)}
+                    style={{ backgroundColor: c }}
+                    className={`size-6 rounded-full ${g.color === c ? "ring-2 ring-offset-2 ring-ink/40" : ""}`}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
         {(g.className || g.subjectName) && (
           <div className="flex flex-wrap gap-2 text-xs">
             {g.className && <span className={`rounded-full px-3 py-1 ${chip}`}>כיתה {g.className}</span>}
@@ -132,7 +218,7 @@ function Folder({ g, s, active }: { g: Group; s: GroupStat | undefined; active: 
             )}
             {s.helpRequests > 0 && (
               <span
-                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium ${active ? "bg-white text-coral" : "bg-coral/10 text-coral"}`}
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium ${filled ? "bg-white text-coral" : "bg-coral/10 text-coral"}`}
                 data-tip="תלמידים שביקשו עזרה ועוד לא קיבלו מענה"
               >
                 <LifeBuoy size={14} strokeWidth={2} /> {s.helpRequests} ביקשו עזרה
@@ -140,71 +226,10 @@ function Folder({ g, s, active }: { g: Group; s: GroupStat | undefined; active: 
             )}
           </div>
         )}
-        <span className={`mt-auto inline-flex items-center gap-1.5 text-sm font-medium ${active ? "text-white" : "text-blue-dark"}`}>
+        <span className={`mt-auto inline-flex items-center gap-1.5 text-sm font-medium ${filled ? "text-white" : "text-blue-dark"}`}>
           לרצף <ArrowLeft size={16} strokeWidth={2} className="transition-transform group-hover:-translate-x-1" />
         </span>
       </div>
-    </Link>
-  );
-}
-
-// תיקייה שאפשר לגרור כדי לסדר, עם תפריט קטן (מופיע בריחוף, ובמגע תמיד) לארכיון, לפח ולהקדמה.
-function SortableFolder({
-  g,
-  s,
-  active,
-  first,
-  menuOpen,
-  onMenu,
-  onState,
-  onToFront,
-}: {
-  g: Group;
-  s: GroupStat | undefined;
-  active: boolean;
-  first: boolean;
-  menuOpen: boolean;
-  onMenu: (open: boolean) => void;
-  onState: (state: GroupState) => void;
-  onToFront: () => void;
-}) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: g.id });
-  const style = { transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.6 : 1, zIndex: isDragging || menuOpen ? 30 : undefined };
-  const item = "flex w-full items-center gap-2 px-4 py-2.5 text-sm text-ink hover:bg-blue-soft text-start";
-  return (
-    <div ref={setNodeRef} style={style} className="relative group/f touch-manipulation" data-menu-root {...attributes} role="group" tabIndex={-1} {...listeners}>
-      <Folder g={g} s={s} active={active} />
-      <button
-        type="button"
-        aria-label="אפשרויות לקבוצה"
-        data-tip="ארכיון, פח, הקדמה. אפשר גם לגרור את התיקייה כדי לסדר"
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={() => onMenu(!menuOpen)}
-        className={`absolute top-11 end-3 z-20 grid place-items-center size-8 rounded-full transition-opacity ${
-          active ? "text-white hover:bg-white/20" : "text-muted hover:bg-blue-soft"
-        } ${menuOpen ? "opacity-100" : "opacity-0 group-hover/f:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"}`}
-      >
-        <EllipsisVertical size={18} strokeWidth={2} />
-      </button>
-      {menuOpen && (
-        <div
-          role="menu"
-          onPointerDown={(e) => e.stopPropagation()}
-          className="absolute top-20 end-3 z-30 w-48 overflow-hidden rounded-2xl border border-line bg-white shadow-lg"
-        >
-          {!first && (
-            <button role="menuitem" className={item} onClick={onToFront}>
-              <ArrowRight size={16} strokeWidth={2} /> להתחלה
-            </button>
-          )}
-          <button role="menuitem" className={item} onClick={() => onState("archived")}>
-            <Archive size={16} strokeWidth={2} /> העברה לארכיון
-          </button>
-          <button role="menuitem" className={`${item} text-coral`} onClick={() => onState("trashed")}>
-            <Trash2 size={16} strokeWidth={2} /> העברה לפח
-          </button>
-        </div>
-      )}
     </div>
   );
 }
@@ -388,6 +413,19 @@ export default function Dashboard() {
     await load();
   }
 
+  async function setColor(g: Group, color: string | null) {
+    setGroups((prev) => (prev ? prev.map((x) => (x.id === g.id ? { ...x, color } : x)) : prev));
+    const res = await fetch(`/api/groups/${g.id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ color }),
+    });
+    if (!res.ok) {
+      setError("לא הצלחנו לשמור את הצבע");
+      await load();
+    }
+  }
+
   async function saveOrder(ordered: Group[]) {
     // מעדכנים מיד במסך, ושומרים ברקע.
     setGroups((prev) => (prev ? prev.map((g) => ({ ...g, sortOrder: ordered.findIndex((o) => o.id === g.id) + 1 || g.sortOrder })) : prev));
@@ -404,6 +442,7 @@ export default function Dashboard() {
 
   function onDragEnd(e: DragEndEvent, list: Group[]) {
     const { active, over } = e;
+    markDragEnd();
     if (!over || active.id === over.id) return;
     const from = list.findIndex((g) => g.id === active.id);
     const to = list.findIndex((g) => g.id === over.id);
@@ -541,23 +580,19 @@ export default function Dashboard() {
             const live = sortGroups(groups.filter((g) => !g.archivedAt), stats);
             const activeId = mostActiveId(live, stats);
             return (
-              <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={() => setMenuId(null)} onDragEnd={(e) => onDragEnd(e, live)}>
+              <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={() => setMenuId(null)} onDragCancel={markDragEnd} onDragEnd={(e) => onDragEnd(e, live)}>
                 <SortableContext items={live.map((g) => g.id)} strategy={rectSortingStrategy}>
                   <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3 content-start" data-tour="folders">
-                    {live.map((g, i) => (
+                    {live.map((g) => (
                       <SortableFolder
                         key={g.id}
                         g={g}
                         s={stats?.byGroup[g.id]}
                         active={g.id === activeId}
-                        first={i === 0}
                         menuOpen={menuId === g.id}
                         onMenu={(open) => setMenuId(open ? g.id : null)}
                         onState={(st) => setState(g, st)}
-                        onToFront={() => {
-                          setMenuId(null);
-                          void saveOrder([g, ...live.filter((o) => o.id !== g.id)]);
-                        }}
+                        onColor={(c) => setColor(g, c)}
                       />
                     ))}
                   </div>

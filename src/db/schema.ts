@@ -49,6 +49,8 @@ export const groups = pgTable("groups", {
   deletedAt: timestamp("deleted_at"),
   // סדר ידני במסך הקבוצות. ריק = עדיין לא סודרה ידנית.
   sortOrder: integer("sort_order"),
+  // צבע שהמורה בחרה לתיקייה (hex). ריק = ברירת המחדל.
+  color: text("color"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
