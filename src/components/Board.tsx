@@ -88,7 +88,7 @@ import {
   UserRoundCheck,
   Video,
   X,
-  Maximize2,
+  Maximize,
 } from "lucide-react";
 
 type Item = {
@@ -933,7 +933,7 @@ function LessonColumn({
           </span>
         )}
         <button type="button" className="btn-icon shrink-0 !p-1.5" data-tip="תצוגה מרווחת של השיעור" aria-label="תצוגה מרווחת" onClick={onExpand}>
-          <Maximize2 size={16} strokeWidth={2} />
+          <Maximize size={16} strokeWidth={2} />
         </button>
         {lesson.items.length > 0 && (
           <button
@@ -1461,7 +1461,7 @@ function Warehouse({
   let rank = 0;
 
   return (
-    <section id="warehouse" className="mx-auto mt-8 flex max-w-[110rem] flex-col gap-4 rounded-3xl border border-line bg-white/70 p-4 shadow-sm md:flex-row md:items-start md:gap-6 md:p-5">
+    <section id="warehouse" className="mx-auto mt-2 flex max-w-[110rem] flex-col gap-4 p-2 md:flex-row md:items-start md:gap-6 md:p-3">
       <div className="flex w-full flex-col gap-2 md:sticky md:top-4 md:w-60 md:shrink-0">
         <h2 className="text-lg font-extrabold" data-tip="גוררים פריט מכאן אל שיעור. הפופולריים ביותר מוצגים ראשונים">
           מהמאגר
@@ -2698,6 +2698,7 @@ export default function Board({ groupId }: { groupId: number }) {
                       lesson={l}
                       color={topicColor}
                       dropTarget={overLesson === l.id && dragKind === "item"}
+                      footer={<PasteZone onUrls={(urls) => addUrls(l.id, urls)} busy={busy} compact onImages={(files) => addImages(l.id, files)} onHtml={(html) => setHtmlFor({ lessonId: l.id, html })} />}
                       onClose={() => setExpandedLesson(null)}
                       onPresent={() => setPresenting(l.id)}
                       onItemChange={itemChange}

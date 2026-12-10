@@ -4,7 +4,8 @@ import { useState } from "react";
 import { useDroppable } from "@dnd-kit/core";
 import { rectSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Check, FileText, Minimize2, Minus, MonitorPlay, Pin, Plus, Trash2 } from "lucide-react";
+import { ExternalLink, FileText, Info, Library, Lightbulb, Minimize, Minus, MoreHorizontal, MonitorPlay, Pin, Plus, Timer, Trash2, X } from "lucide-react";
+import { Menu, MenuDivider, MenuItem, PickPill } from "./ui-menu";
 import { minutesOf } from "@/lib/duration";
 
 type ViewItem = {
@@ -30,7 +31,6 @@ const NONE_STYLE = { bg: "#ffffff", line: "#dcdce4", text: "#6b6b7b" };
 const PHASES = ["הקניה", "תרגול", "הערכה", "רקע", "העשרה"];
 // השלבים שחסרים בשיעור "מלא": אלה שהמורה צריכה לראות שאין להם כיסוי.
 const CORE = ["הקניה", "תרגול", "הערכה"];
-const QUICK = [2, 5, 10, 15, 20, 30, 45];
 
 function MinutesField({ value, onSave }: { value: number; onSave: (m: number) => void }) {
   const [draft, setDraft] = useState(value ? String(value) : "");
@@ -40,44 +40,67 @@ function MinutesField({ value, onSave }: { value: number; onSave: (m: number) =>
     if (n !== value) onSave(n);
   };
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex items-center gap-1.5">
-        <button type="button" className="btn-icon !border !border-line !bg-white !p-1.5" aria-label="פחות דקה" onClick={() => commit(String(Math.max(0, value - 1)))}>
-          <Minus size={14} strokeWidth={2} />
-        </button>
-        <label className="flex items-center gap-1 rounded-full border border-line bg-white px-3 py-1 text-sm">
-          <input
-            type="number"
-            inputMode="numeric"
-            min={0}
-            max={240}
-            className="w-10 bg-transparent text-center font-bold tabular-nums outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
-            value={draft}
-            placeholder="0"
-            aria-label="משך בדקות"
-            onChange={(e) => setDraft(e.target.value)}
-            onBlur={(e) => commit(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-          />
-          <span className="text-muted">דק׳</span>
-        </label>
-        <button type="button" className="btn-icon !border !border-line !bg-white !p-1.5" aria-label="עוד דקה" onClick={() => commit(String(value + 1))}>
-          <Plus size={14} strokeWidth={2} />
-        </button>
-      </div>
-      <div className="flex flex-wrap gap-1">
-        {QUICK.map((q) => (
-          <button
-            key={q}
-            type="button"
-            className={`rounded-full px-2 py-0.5 text-[0.7rem] font-medium tabular-nums transition ${value === q ? "bg-ink text-white" : "bg-white/80 text-muted hover:bg-white"}`}
-            onClick={() => commit(String(q))}
-          >
-            {q}
-          </button>
-        ))}
-      </div>
+    <div className="flex items-center gap-1" data-tip="משך בדקות. אפשר גם להקליד מספר מדויק">
+      <button type="button" className="btn-icon !bg-white/80 !p-1" aria-label="פחות דקה" onClick={() => commit(String(Math.max(0, value - 1)))}>
+        <Minus size={13} strokeWidth={2} />
+      </button>
+      <label className="flex items-center gap-1 rounded-full bg-white/80 px-2.5 py-0.5 text-xs">
+        <Timer size={12} strokeWidth={2} className="text-muted" />
+        <input
+          type="number"
+          inputMode="numeric"
+          min={0}
+          max={240}
+          list="lesson-minutes"
+          className="w-9 bg-transparent text-center text-sm font-bold tabular-nums outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+          value={draft}
+          placeholder="0"
+          aria-label="משך בדקות"
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={(e) => commit(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+        />
+        <span className="text-muted">דק׳</span>
+      </label>
+      <button type="button" className="btn-icon !bg-white/80 !p-1" aria-label="עוד דקה" onClick={() => commit(String(value + 1))}>
+        <Plus size={13} strokeWidth={2} />
+      </button>
     </div>
+  );
+}
+
+const NOTE_PROMPTS = [
+  "איך אפתח את זה? שאלה, תמונה, סיפור קצר…",
+  "מה אני רוצה שהתלמידים יגידו אחרי זה?",
+  "איפה כדאי לעצור ולשאול את הכיתה?",
+  "טיפ לעצמי: מה לא לשכוח כאן?",
+  "איך אדע שהבינו? שאלה, דוגמה, משימה קטנה…",
+];
+
+function NoteStrip({ li, onDelete }: { li: ViewItem; onDelete: () => void }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: `li-${li.id}` });
+  const [open, setOpen] = useState(false);
+  const text = String((li.item.meta as { text?: string } | undefined)?.text ?? "");
+  return (
+    <article
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.4 : 1, background: PHASE_STYLE["רקע"].bg, borderColor: PHASE_STYLE["רקע"].line }}
+      className="flex flex-col gap-2 rounded-3xl border-2 border-dashed p-3.5"
+    >
+      <div className="flex cursor-grab touch-none items-center gap-2" {...attributes} {...listeners}>
+        <Library size={18} strokeWidth={2} className="shrink-0 text-muted" />
+        <h3 className="min-w-0 flex-1 truncate font-bold">{li.item.title}</h3>
+        <button type="button" className="btn-icon !p-1.5" aria-label="הסרה" onPointerDown={(e) => e.stopPropagation()} onClick={onDelete}>
+          <Trash2 size={15} strokeWidth={2} />
+        </button>
+      </div>
+      <p className={`whitespace-pre-wrap text-sm leading-relaxed text-ink/80 ${open ? "" : "line-clamp-6"}`}>{text}</p>
+      {text.length > 240 && (
+        <button type="button" className="self-start text-xs font-medium text-blue-dark" onClick={() => setOpen((v) => !v)}>
+          {open ? "פחות" : "עוד"}
+        </button>
+      )}
+    </article>
   );
 }
 
@@ -85,13 +108,14 @@ function Card({ li, onChange, onDelete, onPreview }: { li: ViewItem; onChange: (
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: `li-${li.id}` });
   const [note, setNote] = useState(li.note);
   const st = (li.phase && PHASE_STYLE[li.phase]) || NONE_STYLE;
+  const prompt = NOTE_PROMPTS[li.id % NOTE_PROMPTS.length];
   return (
     <article
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.4 : 1, background: st.bg, borderColor: st.line }}
       className="flex flex-col overflow-hidden rounded-3xl border-2 shadow-sm"
     >
-      <div className="relative aspect-video cursor-grab touch-none bg-white/60" {...attributes} {...listeners}>
+      <div className="relative h-40 shrink-0 cursor-grab touch-none bg-white/60" {...attributes} {...listeners}>
         {li.item.imageUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={li.item.imageUrl} alt="" draggable={false} className="h-full w-full object-cover" loading="lazy" />
@@ -101,57 +125,84 @@ function Card({ li, onChange, onDelete, onPreview }: { li: ViewItem; onChange: (
           </div>
         )}
         {li.item.contentType && <span className="absolute start-2 top-2 rounded-full bg-white/90 px-2.5 py-0.5 text-xs font-medium shadow-sm">{li.item.contentType}</span>}
-        {minutesOf(li.duration) > 0 && (
-          <span className="absolute bottom-2 end-2 rounded-full bg-ink/80 px-2.5 py-0.5 text-xs font-bold tabular-nums text-white">{minutesOf(li.duration)} דק׳</span>
+        {li.isAssignment && (
+          <span className="absolute end-2 top-2 inline-flex items-center gap-1 rounded-full bg-orange px-2.5 py-0.5 text-xs font-bold text-white shadow-sm">
+            <Pin size={12} strokeWidth={2} /> מטלה
+          </span>
         )}
       </div>
       <div className="flex flex-1 flex-col gap-3 p-3.5">
-        <button type="button" className="text-start text-base font-bold leading-snug hover:underline" onClick={onPreview}>
-          {li.item.title}
-        </button>
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="שלב">
-          {PHASES.map((p) => {
-            const on = li.phase === p;
-            const s = PHASE_STYLE[p];
-            return (
-              <button
-                key={p}
-                type="button"
-                aria-pressed={on}
-                className="rounded-full border px-2.5 py-0.5 text-xs font-medium transition"
-                style={on ? { background: s.line, borderColor: s.line, color: "#fff" } : { background: "rgba(255,255,255,.7)", borderColor: "transparent", color: s.text }}
-                onClick={() => onChange({ phase: on ? null : p })}
-              >
-                {p}
-              </button>
-            );
-          })}
-        </div>
-        <MinutesField key={minutesOf(li.duration)} value={minutesOf(li.duration)} onSave={(m) => onChange({ duration: m ? String(m) : null })} />
-        <textarea
-          rows={2}
-          value={note}
-          placeholder="איך אשתמש בזה בשיעור?"
-          className="block w-full resize-none rounded-2xl border border-white/80 bg-white/70 px-3 py-2 text-sm outline-none focus:border-blue"
-          onChange={(e) => setNote(e.target.value)}
-          onBlur={() => note !== li.note && onChange({ note })}
-        />
-        <div className="mt-auto flex items-center gap-2">
-          <button
-            type="button"
-            aria-pressed={li.isAssignment}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
-              li.isAssignment ? "border-orange/60 bg-orange/15 text-orange" : "border-transparent bg-white/70 text-muted hover:bg-white"
-            }`}
-            data-tip={li.isAssignment ? "מטלה: התלמידים מגישים. לחצו לביטול" : "סימון כמטלה להגשה"}
-            onClick={() => onChange({ isAssignment: !li.isAssignment })}
-          >
-            {li.isAssignment ? <Check size={13} strokeWidth={2} /> : <Pin size={13} strokeWidth={2} />} מטלה
+        <div className="flex items-start gap-1">
+          <button type="button" className="line-clamp-2 min-h-[2.8rem] flex-1 text-start text-base font-bold leading-snug hover:underline" onClick={onPreview}>
+            {li.item.title}
           </button>
-          <button type="button" className="btn-icon ms-auto !p-1.5" aria-label="הסרה מהשיעור" data-tip="הסרה מהשיעור" onClick={onDelete}>
-            <Trash2 size={15} strokeWidth={2} />
+          <button type="button" className="btn-icon !p-1.5" data-tip="תצוגה מקדימה" aria-label="תצוגה מקדימה" onClick={onPreview}>
+            <Info size={16} strokeWidth={2} />
           </button>
+          <a className="btn-icon !p-1.5" data-tip="פתיחה בלשונית חדשה" aria-label="פתיחה בלשונית חדשה" href={li.item.url} target="_blank" rel="noopener noreferrer" draggable={false}>
+            <ExternalLink size={16} strokeWidth={2} />
+          </a>
+          <Menu ariaLabel="פעולות נוספות" tip="עוד" button={<MoreHorizontal size={17} strokeWidth={2} />} width={220}>
+            {(close) => (
+              <>
+                <MenuItem
+                  icon={<Pin size={15} strokeWidth={2} />}
+                  label="מטלה להגשה"
+                  hint="התלמידים יגישו תשובה או קישור"
+                  checked={li.isAssignment}
+                  onSelect={() => {
+                    onChange({ isAssignment: !li.isAssignment });
+                    close();
+                  }}
+                />
+                <MenuItem
+                  icon={<Info size={15} strokeWidth={2} />}
+                  label="תצוגה מקדימה"
+                  onSelect={() => {
+                    close();
+                    onPreview();
+                  }}
+                />
+                <MenuItem
+                  icon={<ExternalLink size={15} strokeWidth={2} />}
+                  label="פתיחה בלשונית"
+                  onSelect={() => {
+                    close();
+                    window.open(li.item.url, "_blank", "noopener,noreferrer");
+                  }}
+                />
+                <MenuDivider />
+                <MenuItem
+                  icon={<X size={15} strokeWidth={2} />}
+                  label="הסרה מהשיעור"
+                  danger
+                  onSelect={() => {
+                    close();
+                    onDelete();
+                  }}
+                />
+              </>
+            )}
+          </Menu>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <PickPill label="שלב" value={li.phase} clearLabel="ללא שלב" options={PHASES.map((p) => ({ key: p, label: p }))} onPick={(key) => onChange({ phase: key })} />
+          <MinutesField key={minutesOf(li.duration)} value={minutesOf(li.duration)} onSave={(m) => onChange({ duration: m ? String(m) : null })} />
+        </div>
+        {/* פתק הערה: צהוב ומזמין, עם רעיון שונה לכל פריט */}
+        <label className="relative block rounded-2xl bg-[#fff8c9] p-2.5 shadow-sm ring-1 ring-[#f0e08a] transition focus-within:ring-2 focus-within:ring-[#e6c93d]">
+          <span className="mb-1 flex items-center gap-1.5 text-xs font-bold text-[#8a6d00]">
+            <Lightbulb size={13} strokeWidth={2} /> איך אשתמש בזה בשיעור?
+          </span>
+          <textarea
+            rows={2}
+            value={note}
+            placeholder={prompt}
+            className="block w-full resize-none bg-transparent text-sm leading-relaxed outline-none placeholder:text-[#8a6d00]/50"
+            onChange={(e) => setNote(e.target.value)}
+            onBlur={() => note !== li.note && onChange({ note })}
+          />
+        </label>
       </div>
     </article>
   );
@@ -166,7 +217,9 @@ export default function LessonView({
   onItemChange,
   onItemDelete,
   onPreview,
+  footer,
 }: {
+  footer?: React.ReactNode;
   lesson: ViewLesson;
   color: string;
   dropTarget: boolean;
@@ -178,6 +231,7 @@ export default function LessonView({
 }) {
   const { setNodeRef } = useDroppable({ id: `lesson-${lesson.id}` });
   const items = lesson.items.filter((li) => li.item.kind !== "note");
+  const all = lesson.items;
   const byPhase = new Map<string, number>();
   let total = 0;
   let unset = 0;
@@ -206,8 +260,8 @@ export default function LessonView({
             <MonitorPlay size={16} strokeWidth={2} /> הצגה בכיתה
           </button>
         )}
-        <button className="btn btn-primary" onClick={onClose}>
-          <Minimize2 size={16} strokeWidth={2} /> חזרה לתצוגת הרצף
+        <button className="btn-icon !border !border-line !bg-white !p-2" data-tip="חזרה לתצוגת הרצף" aria-label="חזרה לתצוגת הרצף" onClick={onClose}>
+          <Minimize size={16} strokeWidth={2} />
         </button>
       </header>
 
@@ -240,14 +294,24 @@ export default function LessonView({
         </div>
       </section>
 
-      <SortableContext items={items.map((li) => `li-${li.id}`)} strategy={rectSortingStrategy}>
+      <SortableContext items={all.map((li) => `li-${li.id}`)} strategy={rectSortingStrategy}>
         <div className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(17rem,1fr))]">
-          {items.map((li) => (
-            <Card key={li.id} li={li} onChange={(p) => onItemChange(li.id, p)} onDelete={() => onItemDelete(li.id)} onPreview={() => onPreview(li.id)} />
-          ))}
+          {all.map((li) =>
+            li.item.kind === "note" ? (
+              <NoteStrip key={li.id} li={li} onDelete={() => onItemDelete(li.id)} />
+            ) : (
+              <Card key={li.id} li={li} onChange={(p) => onItemChange(li.id, p)} onDelete={() => onItemDelete(li.id)} onPreview={() => onPreview(li.id)} />
+            ),
+          )}
         </div>
+        <datalist id="lesson-minutes">
+          {[2, 3, 5, 7, 10, 15, 20, 25, 30, 40, 45, 60].map((n) => (
+            <option key={n} value={n} />
+          ))}
+        </datalist>
       </SortableContext>
-      {items.length === 0 && <p className="py-8 text-center text-muted">השיעור ריק. גוררים לכאן פריטים מהמאגר שלמטה.</p>}
+      {all.length === 0 && <p className="py-8 text-center text-muted">השיעור ריק. גוררים לכאן פריטים מהמאגר שלמטה.</p>}
+      {footer && <div className="w-[min(20rem,100%)] self-end">{footer}</div>}
     </div>
   );
 }
