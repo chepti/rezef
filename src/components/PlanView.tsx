@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useDialog } from "./dialog";
-import { ArrowRight, Pencil, Plus, Redo2, Rocket, Trash2, Undo2 } from "lucide-react";
+import { ArrowRight, Pencil, Plus, Redo2, Rocket, Trash2, Undo2, X } from "lucide-react";
 
 type Lesson = { id: number; title: string; goals: string; background: string; kind: string; hours: string | null };
 type Topic = { id: number; name: string; lessons: Lesson[] };
@@ -25,6 +25,14 @@ type Plan = {
 type Full = { plan: Plan; canEdit: boolean; topics: Topic[] };
 type Group = { id: number; name: string; className: string | null };
 type Drag = { type: "lesson" | "topic"; id: number } | null;
+
+// תווית מעמד השיעור בתוכנית (הרחבה, העשרה, רשות...). נלקחת מהשורה "סטטוס" שבחומר היבש; בלעדיה — "הרחבה" לשיעור הרחבה.
+function statusTag(l: Lesson): string | null {
+  const m = l.background.match(/סטטוס:\s*([^\n]+)/);
+  const st = m?.[1].trim();
+  if (st && !st.startsWith("חובה")) return st.length > 14 ? `${st.slice(0, 14)}…` : st;
+  return l.kind === "extension" ? "הרחבה" : null;
+}
 
 // צבעי פסטל לנושאים: רקע הכרטיס וקו מתאר של הכדורים.
 const PASTELS = [
@@ -426,11 +434,43 @@ export default function PlanView({ planId }: { planId: number }) {
         </div>
       )}
 
-      <div className="mt-4 grid items-start gap-4 lg:grid-cols-[1fr_11rem]">
+      {canEdit && (
+        <div className="sticky top-0 z-30 -mx-2 mt-3 flex flex-wrap items-center gap-2 rounded-2xl bg-page/90 px-2 py-2 backdrop-blur" role="toolbar" aria-label="כלי עריכה">
+          <button type="button" className="btn btn-ghost !py-1.5 text-sm" disabled={undoStack.length === 0} onClick={undo} data-tip="ביטול השינוי האחרון (Ctrl+Z)" data-tip-pos="below">
+            <Undo2 size={16} strokeWidth={2} /> ביטול
+          </button>
+          <button type="button" className="btn btn-ghost !py-1.5 text-sm" disabled={redoStack.length === 0} onClick={redo} data-tip="החזרת השינוי שבוטל (Ctrl+Shift+Z)" data-tip-pos="below">
+            <Redo2 size={16} strokeWidth={2} /> חזרה
+          </button>
+          <button type="button" className="btn btn-ghost !py-1.5 text-sm" disabled={undoStack.length === 0} onClick={undoAll} data-tip="חזרה למצב שבו הפריסה נפתחה" data-tip-pos="below">
+            ביטול הכול
+          </button>
+          <div
+            className={`ms-auto flex items-center gap-2 rounded-full border-2 border-dashed px-4 py-1.5 text-sm transition ${over === "trash" ? "border-coral bg-coral/10 text-coral" : "border-line bg-white text-muted"}`}
+            onDragOver={(e) => {
+              if (!drag) return;
+              e.preventDefault();
+              setOver("trash");
+            }}
+            onDragLeave={() => setOver((o) => (o === "trash" ? null : o))}
+            onDrop={(e) => {
+              if (!drag) return;
+              e.preventDefault();
+              if (drag.type === "lesson") removeLessonById(drag.id);
+              else removeTopicById(drag.id);
+              setDrag(null);
+              setOver(null);
+            }}
+          >
+            <Trash2 size={18} strokeWidth={2} />
+            <span>גוררים לכאן להסרה</span>
+          </div>
+        </div>
+      )}
+      <div className="mt-2">
         <ol className="grid gap-3 md:grid-cols-2">
           {topics.map((t, ti) => {
             const color = PASTELS[ti % PASTELS.length];
-            const open = t.lessons.find((l) => l.id === openLesson);
             return (
               <li
                 key={t.id}
@@ -497,6 +537,11 @@ export default function PlanView({ planId }: { planId: number }) {
                         style={{ borderColor: color.line }}
                         title={l.kind === "extension" ? "שיעור הרחבה" : undefined}
                       >
+                        {statusTag(l) && (
+                          <span className="me-1.5 rounded-full px-1.5 py-0.5 text-[0.68rem] font-medium text-ink/70" style={{ background: color.line }}>
+                            {statusTag(l)}
+                          </span>
+                        )}
                         {l.title}
                       </button>
                     </li>
@@ -516,33 +561,6 @@ export default function PlanView({ planId }: { planId: number }) {
                     </li>
                   )}
                 </ul>
-                {open && (
-                  <LessonPanel
-                    key={open.id}
-                    lesson={open}
-                    canEdit={canEdit}
-                    onSave={(patch) => saveLesson(open, patch)}
-                    footer={
-                      canEdit && (
-                        <div className="flex flex-wrap items-center gap-2">
-                          <label className="flex items-center gap-2">
-                            <span className="text-muted">העברה לנושא</span>
-                            <select className="field !w-auto" value={t.id} onChange={(e) => moveLesson(open.id, Number(e.target.value), null)}>
-                              {topics.map((x) => (
-                                <option key={x.id} value={x.id}>
-                                  {x.name}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                          <button type="button" className="btn btn-ghost !py-1 text-coral" onClick={() => removeLessonById(open.id)}>
-                            <Trash2 size={14} strokeWidth={2} /> הסרת השיעור
-                          </button>
-                        </div>
-                      )
-                    }
-                  />
-                )}
               </li>
             );
           })}
@@ -555,99 +573,192 @@ export default function PlanView({ planId }: { planId: number }) {
           )}
         </ol>
 
-        {canEdit && (
-          <aside className="flex flex-col gap-2 lg:sticky lg:top-4" aria-label="כלי עריכה">
-            <div
-              className={`flex min-h-28 flex-col items-center justify-center gap-1 rounded-3xl border-2 border-dashed p-3 text-center text-sm transition ${over === "trash" ? "border-coral bg-coral/10 text-coral" : "border-line bg-white text-muted"}`}
-              onDragOver={(e) => {
-                if (!drag) return;
-                e.preventDefault();
-                setOver("trash");
-              }}
-              onDragLeave={() => setOver((o) => (o === "trash" ? null : o))}
-              onDrop={(e) => {
-                if (!drag) return;
-                e.preventDefault();
-                if (drag.type === "lesson") removeLessonById(drag.id);
-                else removeTopicById(drag.id);
-                setDrag(null);
-                setOver(null);
-              }}
-            >
-              <Trash2 size={26} strokeWidth={2} />
-              <span>גוררים לכאן כדי להסיר</span>
-            </div>
-            <div className="flex gap-2 lg:flex-col" role="toolbar" aria-label="ביטול וחזרה">
-              <button type="button" className="btn btn-ghost !py-1 text-sm" disabled={undoStack.length === 0} onClick={undo} data-tip="ביטול השינוי האחרון (Ctrl+Z)">
-                <Undo2 size={16} strokeWidth={2} /> ביטול
-              </button>
-              <button type="button" className="btn btn-ghost !py-1 text-sm" disabled={redoStack.length === 0} onClick={redo} data-tip="החזרת השינוי שבוטל (Ctrl+Shift+Z)">
-                <Redo2 size={16} strokeWidth={2} /> חזרה
-              </button>
-              <button type="button" className="btn btn-ghost !py-1 text-sm" disabled={undoStack.length === 0} onClick={undoAll} data-tip="חזרה למצב שבו הפריסה נפתחה">
-                ביטול הכול
-              </button>
-            </div>
-          </aside>
-        )}
       </div>
+
+      {(() => {
+        const ti = topics.findIndex((t) => t.lessons.some((l) => l.id === openLesson));
+        const lesson = ti >= 0 ? topics[ti].lessons.find((l) => l.id === openLesson) : undefined;
+        if (!lesson) return null;
+        return (
+          <LessonModal
+            key={lesson.id}
+            lesson={lesson}
+            topicName={topics[ti].name}
+            color={PASTELS[ti % PASTELS.length]}
+            topics={topics}
+            topicId={topics[ti].id}
+            canEdit={canEdit}
+            onSave={(patch) => saveLesson(lesson, patch)}
+            onClose={() => setOpenLesson(null)}
+            onMove={(toTopic) => moveLesson(lesson.id, toTopic, null)}
+            onRemove={() => removeLessonById(lesson.id)}
+          />
+        );
+      })()}
     </div>
   );
 }
 
-function LessonPanel({ lesson, canEdit, onSave, footer }: { lesson: Lesson; canEdit: boolean; onSave: (patch: Partial<Lesson>) => void; footer?: React.ReactNode }) {
+function LessonModal({
+  lesson,
+  topicName,
+  color,
+  topics,
+  topicId,
+  canEdit,
+  onSave,
+  onClose,
+  onMove,
+  onRemove,
+}: {
+  lesson: Lesson;
+  topicName: string;
+  color: { bg: string; line: string };
+  topics: Topic[];
+  topicId: number;
+  canEdit: boolean;
+  onSave: (patch: Partial<Lesson>) => void;
+  onClose: () => void;
+  onMove: (topicId: number) => void;
+  onRemove: () => void;
+}) {
   const [title, setTitle] = useState(lesson.title);
   const [goals, setGoals] = useState(lesson.goals);
   const [background, setBackground] = useState(lesson.background);
   const [hours, setHours] = useState(lesson.hours ?? "");
+  const latest = useRef({ title, goals, background, hours });
+  useEffect(() => {
+    latest.current = { title, goals, background, hours };
+  });
 
-  if (!canEdit) {
-    return (
-      <div className="mt-3 flex flex-col gap-2 rounded-2xl bg-white p-3 text-sm">
-        {lesson.goals && (
-          <div>
-            <p className="mb-0.5 font-medium">מה נלמד</p>
-            <p className="whitespace-pre-line text-muted">{lesson.goals}</p>
-          </div>
-        )}
-        {lesson.background ? (
-          <div>
-            <p className="mb-0.5 font-medium">חומר יבש למורה</p>
-            <p className="whitespace-pre-line text-muted">{lesson.background}</p>
-          </div>
-        ) : (
-          !lesson.goals && <p className="text-muted">אין פירוט לשיעור הזה.</p>
-        )}
-      </div>
-    );
-  }
+  // שומרים כל מה שהשתנה לפני סגירה (גם ב-Escape, שבו שדה הטקסט לא מקבל blur).
+  const flush = useCallback(() => {
+    if (!canEdit) return;
+    const v = latest.current;
+    const patch: Partial<Lesson> = {};
+    if (v.title.trim() && v.title !== lesson.title) patch.title = v.title;
+    if (v.goals !== lesson.goals) patch.goals = v.goals;
+    if (v.background !== lesson.background) patch.background = v.background;
+    if (v.hours !== (lesson.hours ?? "")) patch.hours = v.hours.trim() || null;
+    if (Object.keys(patch).length) onSave(patch);
+  }, [canEdit, lesson, onSave]);
+
+  const close = useCallback(() => {
+    flush();
+    onClose();
+  }, [flush, onClose]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [close]);
+
+  const area = "w-full resize-y rounded-2xl border border-line bg-white px-3.5 py-2.5 text-sm leading-relaxed outline-none transition focus:border-blue";
+  const tag = statusTag(lesson);
+
   return (
-    <div className="mt-3 grid gap-2 rounded-2xl bg-white p-3 text-sm">
-      <label className="flex flex-col gap-1">
-        <span className="text-muted">כותרת</span>
-        <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} onBlur={() => title.trim() && title !== lesson.title && onSave({ title })} />
-      </label>
-      <div className="flex flex-wrap items-center gap-3">
-        <label className="flex items-center gap-2">
-          <span className="text-muted">שעות</span>
-          <input className="field !w-20" value={hours} onChange={(e) => setHours(e.target.value)} onBlur={() => hours !== (lesson.hours ?? "") && onSave({ hours: hours.trim() || null })} />
-        </label>
-        <label className="flex items-center gap-2">
-          <input type="checkbox" checked={lesson.kind === "extension"} onChange={(e) => onSave({ kind: e.target.checked ? "extension" : "core" })} />
-          <span data-tip="שיעור הרחבה או רשות: אפשר לדלג עליו בלי לפגוע בחומר החובה">שיעור הרחבה</span>
-        </label>
+    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/40 p-3 sm:p-6" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+      <div role="dialog" aria-modal="true" aria-label={lesson.title} className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl">
+        <div className="flex items-start gap-3 px-5 py-4" style={{ background: color.bg }}>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs text-muted">{topicName}</p>
+            {canEdit ? (
+              <input
+                className="mt-1 w-full bg-transparent text-xl font-extrabold leading-snug outline-none"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                aria-label="כותרת השיעור"
+                placeholder="כותרת השיעור"
+              />
+            ) : (
+              <h2 className="mt-1 text-xl font-extrabold leading-snug">{lesson.title}</h2>
+            )}
+          </div>
+          {!canEdit && tag && (
+            <span className="rounded-full px-2.5 py-0.5 text-xs font-medium" style={{ background: color.line }}>
+              {tag}
+            </span>
+          )}
+          <button type="button" className="btn-icon" aria-label="סגירה" onClick={close}>
+            <X size={18} strokeWidth={2} />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-5 py-4">
+          {canEdit && (
+            <div className="mb-4 flex flex-wrap items-center gap-3 text-sm">
+              <label className="flex items-center gap-2">
+                <span className="text-muted">שעות</span>
+                <input className="w-20 rounded-full border border-line bg-white px-3 py-1 text-center outline-none focus:border-blue" value={hours} onChange={(e) => setHours(e.target.value)} />
+              </label>
+              <label className="flex cursor-pointer items-center gap-2 rounded-full border border-line px-3 py-1" data-tip="שיעור הרחבה או רשות: אפשר לדלג עליו בלי לפגוע בחומר החובה">
+                <input type="checkbox" checked={lesson.kind === "extension"} onChange={(e) => onSave({ kind: e.target.checked ? "extension" : "core" })} />
+                שיעור הרחבה
+              </label>
+              {tag && <span className="rounded-full px-2.5 py-0.5 text-xs" style={{ background: color.line }}>{tag}</span>}
+            </div>
+          )}
+          <div className="grid gap-4 md:grid-cols-[2fr_3fr]">
+            <section>
+              <h3 className="mb-1.5 text-sm font-bold">מה נלמד</h3>
+              {canEdit ? (
+                <textarea className={`${area} min-h-48`} value={goals} onChange={(e) => setGoals(e.target.value)} placeholder="שורה לכל נקודה" />
+              ) : (
+                <p className="whitespace-pre-line text-sm leading-relaxed text-muted">{lesson.goals || "—"}</p>
+              )}
+            </section>
+            <section>
+              <h3 className="mb-1.5 text-sm font-bold" data-tip="רקע למורה: מה אמור להילמד בשיעור, מושגים, תפיסות שגויות. נכנס לרצף כפריט רקע">
+                חומר יבש למורה
+              </h3>
+              {canEdit ? (
+                <textarea className={`${area} min-h-72`} value={background} onChange={(e) => setBackground(e.target.value)} />
+              ) : (
+                <p className="whitespace-pre-line text-sm leading-relaxed text-muted">{lesson.background || "—"}</p>
+              )}
+            </section>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 border-t border-line px-5 py-3 text-sm">
+          {canEdit && (
+            <>
+              <label className="flex items-center gap-2">
+                <span className="text-muted">העברה לנושא</span>
+                <select
+                  className="rounded-full border border-line bg-white px-3 py-1 outline-none focus:border-blue"
+                  value={topicId}
+                  onChange={(e) => {
+                    flush();
+                    onMove(Number(e.target.value));
+                    onClose();
+                  }}
+                >
+                  {topics.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                className="btn btn-ghost !py-1 text-coral"
+                onClick={() => {
+                  onRemove();
+                  onClose();
+                }}
+              >
+                <Trash2 size={14} strokeWidth={2} /> הסרת השיעור
+              </button>
+            </>
+          )}
+          <button type="button" className="btn btn-primary ms-auto" onClick={close}>
+            {canEdit ? "סיום" : "סגירה"}
+          </button>
+        </div>
       </div>
-      <label className="flex flex-col gap-1">
-        <span className="text-muted">מה נלמד (שורה לכל נקודה)</span>
-        <textarea className="field min-h-20" value={goals} onChange={(e) => setGoals(e.target.value)} onBlur={() => goals !== lesson.goals && onSave({ goals })} />
-      </label>
-      <label className="flex flex-col gap-1">
-        <span className="text-muted" data-tip="רקע למורה: מה אמור להילמד בשיעור, מושגים, תפיסות שגויות. נכנס לרצף כפריט רקע">
-          חומר יבש למורה
-        </span>
-        <textarea className="field min-h-40" value={background} onChange={(e) => setBackground(e.target.value)} onBlur={() => background !== lesson.background && onSave({ background })} />
-      </label>
-      {footer}
     </div>
   );
 }
