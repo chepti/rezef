@@ -1,0 +1,1 @@
+ALTER TABLE "plan_topics" ADD COLUMN "subtitle" text DEFAULT '' NOT NULL;

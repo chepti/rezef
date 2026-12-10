@@ -10,7 +10,7 @@ const lesson = z.object({
   kind: z.string().optional(),
   hours: z.string().max(20).nullish(),
 });
-const body = z.object({ topics: z.array(z.object({ name: z.string().max(80), lessons: z.array(lesson).max(200) })).max(60) });
+const body = z.object({ topics: z.array(z.object({ name: z.string().max(80), subtitle: z.string().max(300).optional(), lessons: z.array(lesson).max(200) })).max(60) });
 
 export async function PUT(req: Request, ctx: RouteContext<"/api/plans/[id]/content">) {
   const { id } = await ctx.params;

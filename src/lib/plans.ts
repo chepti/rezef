@@ -16,6 +16,7 @@ export type PlanFull = {
   topics: Array<{
     id: number;
     name: string;
+    subtitle: string;
     lessons: Array<{ id: number; title: string; goals: string; background: string; kind: string; hours: string | null }>;
   }>;
 };
@@ -129,6 +130,7 @@ export async function getPlan(planId: number, t: Teacher): Promise<PlanFull> {
     topics: ts.map((tp) => ({
       id: tp.id,
       name: tp.name,
+      subtitle: tp.subtitle,
       lessons: ls
         .filter((l) => l.topicId === tp.id)
         .map((l) => ({ id: l.id, title: l.title, goals: l.goals, background: l.background, kind: l.kind, hours: l.hours })),
@@ -148,6 +150,7 @@ export type PlanInput = {
   sourceUrl?: string | null;
   topics: Array<{
     name: string;
+    subtitle?: string;
     lessons: Array<{ title: string; goals?: string; background?: string; kind?: string; hours?: string | null }>;
   }>;
 };
@@ -179,7 +182,7 @@ export async function writePlan(
     let lessonPos = 0;
     for (let i = 0; i < input.topics.length; i++) {
       const tp = input.topics[i];
-      const [topic] = await tx.insert(planTopics).values({ planId: plan.id, position: i + 1, name: clip(tp.name, 80) || `נושא ${i + 1}` }).returning();
+      const [topic] = await tx.insert(planTopics).values({ planId: plan.id, position: i + 1, name: clip(tp.name, 80) || `נושא ${i + 1}`, subtitle: clip(tp.subtitle, 300) }).returning();
       for (const l of tp.lessons) {
         await tx.insert(planLessons).values({
           planId: plan.id,
@@ -210,7 +213,7 @@ async function readOut(planId: number): Promise<PlanInput> {
     sector: plan.sector,
     textbook: plan.textbook,
     sourceUrl: plan.sourceUrl,
-    topics: ts.map((tp) => ({ name: tp.name, lessons: ls.filter((l) => l.topicId === tp.id) })),
+    topics: ts.map((tp) => ({ name: tp.name, subtitle: tp.subtitle, lessons: ls.filter((l) => l.topicId === tp.id) })),
   };
 }
 
@@ -325,14 +328,14 @@ export async function addTopic(planId: number, t: Teacher, name: string) {
   return { id: row.id };
 }
 
-export async function renameTopic(topicId: number, t: Teacher, name: string) {
+export async function renameTopic(topicId: number, t: Teacher, name: string, subtitle?: string) {
   const db = await getDb();
   const [tp] = await db.select().from(planTopics).where(eq(planTopics.id, topicId)).limit(1);
   if (!tp) throw new HttpError(404, "הנושא לא נמצא");
   await editablePlan(tp.planId, t);
   const clean = clip(name, 80);
   if (!clean) throw new HttpError(400, "חסר שם נושא");
-  await db.update(planTopics).set({ name: clean }).where(eq(planTopics.id, topicId));
+  await db.update(planTopics).set(subtitle === undefined ? { name: clean } : { name: clean, subtitle: clip(subtitle, 300) }).where(eq(planTopics.id, topicId));
   await touch(tp.planId);
 }
 
@@ -514,7 +517,7 @@ export async function replaceContent(planId: number, t: Teacher, input: PlanInpu
     await tx.delete(planTopics).where(eq(planTopics.planId, plan.id));
     let lessonPos = 0;
     for (let i = 0; i < input.length; i++) {
-      const [topic] = await tx.insert(planTopics).values({ planId: plan.id, position: i + 1, name: clip(input[i].name, 80) || `נושא ${i + 1}` }).returning();
+      const [topic] = await tx.insert(planTopics).values({ planId: plan.id, position: i + 1, name: clip(input[i].name, 80) || `נושא ${i + 1}`, subtitle: clip(input[i].subtitle, 300) }).returning();
       for (const l of input[i].lessons) {
         await tx.insert(planLessons).values({
           planId: plan.id,

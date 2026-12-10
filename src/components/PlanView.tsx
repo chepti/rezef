@@ -7,7 +7,7 @@ import { useDialog } from "./dialog";
 import { ArrowRight, Pencil, Plus, Redo2, Rocket, Trash2, Undo2, X } from "lucide-react";
 
 type Lesson = { id: number; title: string; goals: string; background: string; kind: string; hours: string | null };
-type Topic = { id: number; name: string; lessons: Lesson[] };
+type Topic = { id: number; name: string; subtitle: string; lessons: Lesson[] };
 type Plan = {
   id: number;
   scope: "catalog" | "personal";
@@ -132,7 +132,7 @@ export default function PlanView({ planId }: { planId: number }) {
 
   async function restore(snapshot: Topic[]) {
     try {
-      await call(`/api/plans/${planId}/content`, "PUT", { topics: snapshot.map((t) => ({ name: t.name, lessons: t.lessons })) });
+      await call(`/api/plans/${planId}/content`, "PUT", { topics: snapshot.map((t) => ({ name: t.name, subtitle: t.subtitle, lessons: t.lessons })) });
       await load();
     } catch (e) {
       setNotice(e instanceof Error ? e.message : "הביטול נכשל");
@@ -292,10 +292,13 @@ export default function PlanView({ planId }: { planId: number }) {
 
   async function renameTopic(t: Topic) {
     const name = await dialog.prompt({ title: "שינוי שם הנושא", label: "שם הנושא", initial: t.name, confirmLabel: "שמירה" });
-    if (!name?.trim() || name.trim() === t.name) return;
+    if (!name?.trim()) return;
+    const subtitle = await dialog.prompt({ title: "כותרת משנה לנושא", label: "כותרת משנה (אפשר להשאיר ריק)", initial: t.subtitle, confirmLabel: "שמירה" });
+    if (subtitle === null || subtitle === undefined) return;
+    if (name.trim() === t.name && subtitle.trim() === t.subtitle) return;
     remember();
     await act(async () => {
-      await call(`/api/plan-topics/${t.id}`, "PATCH", { name });
+      await call(`/api/plan-topics/${t.id}`, "PATCH", { name, subtitle });
       await load();
     });
   }
@@ -499,6 +502,7 @@ export default function PlanView({ planId }: { planId: number }) {
                   data-tip={canEdit ? "אפשר לגרור את הנושא כדי לשנות את הסדר" : undefined}
                 >
                   <h2 className="text-base font-bold leading-snug">{t.name}</h2>
+                  {t.subtitle && <span className="text-sm text-muted">{t.subtitle}</span>}
                   <span className="text-xs text-muted">{t.lessons.length}</span>
                   {canEdit && (
                     <button type="button" className="btn-icon ms-auto !p-1" aria-label="שינוי שם הנושא" onClick={() => renameTopic(t)}>

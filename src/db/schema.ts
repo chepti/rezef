@@ -473,6 +473,8 @@ export const planTopics = pgTable("plan_topics", {
     .references(() => plans.id, { onDelete: "cascade" }),
   position: integer("position").notNull(),
   name: text("name").notNull(),
+  // כותרת משנה: הפירוט שאינו נכנס בשם הקצר של הנושא.
+  subtitle: text("subtitle").notNull().default(""),
 });
 
 export const planLessons = pgTable("plan_lessons", {

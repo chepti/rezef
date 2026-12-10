@@ -33,7 +33,7 @@ const schema = z.object({
   textbook: z.string().max(120).optional(),
   sourceUrl: z.string().max(300).optional(),
   replaceDraft: z.boolean().optional(),
-  topics: z.array(z.object({ name: z.string().min(1).max(80), lessons: z.array(lesson).min(1) })).min(1).max(20),
+  topics: z.array(z.object({ name: z.string().min(1).max(80), subtitle: z.string().max(300).optional(), lessons: z.array(lesson).min(1) })).min(1).max(20),
 });
 
 export async function POST(req: NextRequest) {
