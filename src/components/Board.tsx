@@ -1461,7 +1461,7 @@ function Warehouse({
   let rank = 0;
 
   return (
-    <section id="warehouse" className="mx-auto mt-2 flex max-w-[110rem] flex-col gap-4 p-2 md:flex-row md:items-start md:gap-6 md:p-3">
+    <section id="warehouse" className="mx-auto mt-0 flex max-w-[110rem] flex-col gap-4 p-2 md:flex-row md:items-start md:gap-6 md:p-3">
       <div className="flex w-full flex-col gap-2 md:sticky md:top-4 md:w-60 md:shrink-0">
         <h2 className="text-lg font-extrabold" data-tip="גוררים פריט מכאן אל שיעור. הפופולריים ביותר מוצגים ראשונים">
           מהמאגר
@@ -1564,7 +1564,7 @@ function Warehouse({
                 s.cards.length > 0 && (
                   <div key={i}>
                     {s.label && <p className="px-3 pt-4 text-sm font-medium text-muted">{s.label}</p>}
-                    <div className="flex flex-wrap justify-center gap-x-3 gap-y-6 px-1 pt-4 pb-2 sm:justify-start sm:gap-x-5 sm:gap-y-7 sm:px-3">
+                    <div className="flex flex-wrap justify-center gap-x-3 gap-y-6 px-1 pt-1 pb-2 sm:justify-start sm:gap-x-5 sm:gap-y-7 sm:px-3">
                       {s.cards.map((c) => (
                         <Butterfly
                           key={c.key}
@@ -2664,7 +2664,7 @@ export default function Board({ groupId }: { groupId: number }) {
 
             {/* האזור של הנושא: אותו גוון כמו הלשונית הפעילה, כך שברור אילו שיעורים שייכים לאיזה נושא */}
             <section
-              className="relative rounded-3xl border p-4 pt-3"
+              className={`relative rounded-3xl border p-4 pt-3 ${expandedLesson != null ? "!pb-0 !border-b-0 !rounded-b-none" : ""}`}
               style={{
                 background: topicTint(topicColor, 12),
                 borderColor: topicTint(topicColor, 38),
@@ -2700,6 +2700,8 @@ export default function Board({ groupId }: { groupId: number }) {
                       lesson={l}
                       color={topicColor}
                       dropTarget={overLesson === l.id && dragKind === "item"}
+                      types={CONTENT_TYPES.filter((t) => t.name !== "תבנית").map((t) => ({ name: t.name as string, icon: t.icon, color: TYPE_COLOR[t.name] }))}
+                      onType={(itemId, type) => itemType(itemId, type)}
                       footer={<PasteZone onUrls={(urls) => addUrls(l.id, urls)} busy={busy} compact onImages={(files) => addImages(l.id, files)} onHtml={(html) => setHtmlFor({ lessonId: l.id, html })} />}
                       onClose={() => setExpandedLesson(null)}
                       onPresent={() => setPresenting(l.id)}

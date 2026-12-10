@@ -4,12 +4,13 @@ import { useState } from "react";
 import { useDroppable } from "@dnd-kit/core";
 import { rectSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ExternalLink, FileText, Info, Library, Lightbulb, Minimize, Minus, MoreHorizontal, MonitorPlay, Pin, Plus, Timer, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, Copy, ExternalLink, FileText, Info, Library, Lightbulb, Minimize, Minus, MoreHorizontal, MonitorPlay, Pin, Plus, Timer, Trash2, X } from "lucide-react";
 import { Menu, MenuDivider, MenuItem, PickPill } from "./ui-menu";
 import { minutesOf } from "@/lib/duration";
 
 type ViewItem = {
   id: number;
+  itemId: number;
   phase: string | null;
   note: string;
   isAssignment: boolean;
@@ -17,6 +18,7 @@ type ViewItem = {
   item: { title: string; url: string; imageUrl: string | null; kind: string; contentType: string | null; meta?: unknown };
 };
 export type ViewLesson = { id: number; title: string; items: ViewItem[] };
+type TypeOpt = { name: string; icon: React.ComponentType<{ size?: number; strokeWidth?: number }>; color?: string };
 type Patch = Partial<Pick<ViewItem, "phase" | "note" | "isAssignment" | "duration">>;
 
 // צבע עדין לכל שלב: רקע הכרטיס, קו צד, וצבע הצ'יפ.
@@ -27,6 +29,8 @@ const PHASE_STYLE: Record<string, { bg: string; line: string; text: string }> = 
   רקע: { bg: "#f1f1f4", line: "#a9a9b8", text: "#5b5b6b" },
   העשרה: { bg: "#f6eafc", line: "#bb86e0", text: "#7a3fa0" },
 };
+// צבעי פס ההתקדמות: רכים יותר מקווי הכרטיסים.
+const BAR: Record<string, string> = { הקניה: "#9cc2f5", תרגול: "#9ad8b3", הערכה: "#f6c99a", רקע: "#cfcfdb", העשרה: "#d9b8ee", "ללא שלב": "#e6e6ee" };
 const NONE_STYLE = { bg: "#ffffff", line: "#dcdce4", text: "#6b6b7b" };
 const PHASES = ["הקניה", "תרגול", "הערכה", "רקע", "העשרה"];
 // השלבים שחסרים בשיעור "מלא": אלה שהמורה צריכה לראות שאין להם כיסוי.
@@ -80,6 +84,7 @@ const NOTE_PROMPTS = [
 function NoteStrip({ li, onDelete }: { li: ViewItem; onDelete: () => void }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: `li-${li.id}` });
   const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
   const text = String((li.item.meta as { text?: string } | undefined)?.text ?? "");
   return (
     <article
@@ -90,6 +95,21 @@ function NoteStrip({ li, onDelete }: { li: ViewItem; onDelete: () => void }) {
       <div className="flex cursor-grab touch-none items-center gap-2" {...attributes} {...listeners}>
         <Library size={18} strokeWidth={2} className="shrink-0 text-muted" />
         <h3 className="min-w-0 flex-1 truncate font-bold">{li.item.title}</h3>
+        <button
+          type="button"
+          className="btn-icon !p-1.5"
+          data-tip={copied ? "הועתק" : "העתקת הטקסט"}
+          aria-label="העתקת הטקסט"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => {
+            navigator.clipboard?.writeText(text).then(() => {
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1800);
+            });
+          }}
+        >
+          {copied ? <Check size={15} strokeWidth={2} /> : <Copy size={15} strokeWidth={2} />}
+        </button>
         <button type="button" className="btn-icon !p-1.5" aria-label="הסרה" onPointerDown={(e) => e.stopPropagation()} onClick={onDelete}>
           <Trash2 size={15} strokeWidth={2} />
         </button>
@@ -104,7 +124,7 @@ function NoteStrip({ li, onDelete }: { li: ViewItem; onDelete: () => void }) {
   );
 }
 
-function Card({ li, onChange, onDelete, onPreview }: { li: ViewItem; onChange: (p: Patch) => void; onDelete: () => void; onPreview: () => void }) {
+function Card({ li, types, onType, onChange, onDelete, onPreview }: { types: TypeOpt[]; onType: (type: string) => void; li: ViewItem; onChange: (p: Patch) => void; onDelete: () => void; onPreview: () => void }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: `li-${li.id}` });
   const [note, setNote] = useState(li.note);
   const st = (li.phase && PHASE_STYLE[li.phase]) || NONE_STYLE;
@@ -124,7 +144,35 @@ function Card({ li, onChange, onDelete, onPreview }: { li: ViewItem; onChange: (
             <FileText size={48} strokeWidth={1.5} />
           </div>
         )}
-        {li.item.contentType && <span className="absolute start-2 top-2 rounded-full bg-white/90 px-2.5 py-0.5 text-xs font-medium shadow-sm">{li.item.contentType}</span>}
+        <span className="absolute start-2 top-2" onPointerDown={(e) => e.stopPropagation()}>
+          <Menu
+            ariaLabel="סוג הפעילות"
+            width={190}
+            buttonClass="inline-flex items-center gap-1 rounded-full bg-white/90 px-2.5 py-0.5 text-xs font-medium shadow-sm hover:bg-white"
+            button={
+              <>
+                {li.item.contentType || "סוג"} <ChevronDown size={12} strokeWidth={2} />
+              </>
+            }
+          >
+            {(close) => (
+              <>
+                {types.map((t) => (
+                  <MenuItem
+                    key={t.name}
+                    icon={<t.icon size={15} strokeWidth={2} />}
+                    label={t.name}
+                    checked={li.item.contentType === t.name}
+                    onSelect={() => {
+                      onType(t.name);
+                      close();
+                    }}
+                  />
+                ))}
+              </>
+            )}
+          </Menu>
+        </span>
         {li.isAssignment && (
           <span className="absolute end-2 top-2 inline-flex items-center gap-1 rounded-full bg-orange px-2.5 py-0.5 text-xs font-bold text-white shadow-sm">
             <Pin size={12} strokeWidth={2} /> מטלה
@@ -218,7 +266,11 @@ export default function LessonView({
   onItemDelete,
   onPreview,
   footer,
+  types,
+  onType,
 }: {
+  types: TypeOpt[];
+  onType: (itemId: number, type: string) => void;
   footer?: React.ReactNode;
   lesson: ViewLesson;
   color: string;
@@ -249,8 +301,7 @@ export default function LessonView({
   return (
     <div
       ref={setNodeRef}
-      className={`flex flex-col gap-4 rounded-3xl border-2 bg-white/70 p-4 transition ${dropTarget ? "border-blue ring-4 ring-blue/20" : ""}`}
-      style={dropTarget ? undefined : { borderColor: color }}
+      className={`flex flex-col gap-4 rounded-3xl p-2 transition ${dropTarget ? "ring-4 ring-blue/30" : ""}`}
       aria-label={`תצוגה מורחבת: ${lesson.title}`}
     >
       <header className="flex flex-wrap items-center gap-3">
@@ -274,9 +325,9 @@ export default function LessonView({
           {unset > 0 && <span className="text-muted">{unset} בלי משך</span>}
         </div>
         {total > 0 && (
-          <div className="flex h-3 overflow-hidden rounded-full bg-line/50">
+          <div className="flex h-3 gap-0.5 overflow-hidden rounded-full">
             {segments.map((s) => (
-              <span key={s.p} style={{ width: `${(s.m / total) * 100}%`, background: (PHASE_STYLE[s.p] ?? NONE_STYLE).line }} data-tip={`${s.p}: ${s.m} דק׳`} />
+              <span key={s.p} style={{ width: `${(s.m / total) * 100}%`, background: BAR[s.p] ?? BAR["ללא שלב"] }} data-tip={`${s.p}: ${s.m} דק׳`} />
             ))}
           </div>
         )}
@@ -300,7 +351,7 @@ export default function LessonView({
             li.item.kind === "note" ? (
               <NoteStrip key={li.id} li={li} onDelete={() => onItemDelete(li.id)} />
             ) : (
-              <Card key={li.id} li={li} onChange={(p) => onItemChange(li.id, p)} onDelete={() => onItemDelete(li.id)} onPreview={() => onPreview(li.id)} />
+              <Card key={li.id} li={li} types={types} onType={(t) => onType(li.itemId, t)} onChange={(p) => onItemChange(li.id, p)} onDelete={() => onItemDelete(li.id)} onPreview={() => onPreview(li.id)} />
             ),
           )}
         </div>
