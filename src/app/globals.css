@@ -231,3 +231,21 @@ html {
 [data-tip-edge="right"]:focus-visible::after {
   transform: translate(0, 0);
 }
+
+/* טולטיפ ארוך (שם שיעור מלא): נפתח מתחת, בשורות, ברוחב העמודה, כדי שלא ייחתך. */
+[data-tip-wrap]::after {
+  bottom: auto;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  width: max-content;
+  max-width: 100%;
+  white-space: normal;
+  border-radius: 0.9rem;
+  transform: translate(0, -4px);
+  text-align: start;
+  line-height: 1.35;
+}
+[data-tip-wrap]:hover::after {
+  transform: translate(0, 0);
+}

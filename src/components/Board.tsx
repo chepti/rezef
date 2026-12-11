@@ -916,7 +916,7 @@ function LessonColumn({
         >
           {index + 1}
         </span>
-        <span className="min-w-0 flex-1" data-tip={title}>
+        <span className="min-w-0 flex-1" data-tip={title} data-tip-wrap="">
           <input
             value={title}
             onChange={(e) => {
