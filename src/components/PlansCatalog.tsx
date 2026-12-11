@@ -181,7 +181,7 @@ export default function PlansCatalog() {
           <li key={p.id}>
             <Link href={`/plans/${p.id}${withGroup}`} className="relative flex h-full flex-col gap-2 overflow-hidden rounded-2xl border border-line bg-white p-4 ps-[5.25rem] transition hover:border-blue hover:shadow-sm">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={stripFor(p.subject, p.grade)} alt="" aria-hidden="true" loading="lazy" className="absolute inset-y-0 start-0 w-16 object-cover" />
+              <img src={stripFor(p.subject, p.grade)} alt="" aria-hidden="true" loading="lazy" className="absolute inset-y-0 start-0 h-full w-16 object-cover" />
               <div className="flex flex-wrap gap-1.5 text-xs">
                 {[p.subject, p.grade && `כיתה ${p.grade}`, p.sector, p.textbook].filter(Boolean).map((t) => (
                   <span key={t as string} className="rounded-full bg-blue-soft px-2.5 py-0.5 text-blue-dark">
