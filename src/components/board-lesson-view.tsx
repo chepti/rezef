@@ -268,7 +268,9 @@ export default function LessonView({
   footer,
   types,
   onType,
+  onRename,
 }: {
+  onRename: (title: string) => void;
   types: TypeOpt[];
   onType: (itemId: number, type: string) => void;
   footer?: React.ReactNode;
@@ -305,7 +307,27 @@ export default function LessonView({
       aria-label={`תצוגה מורחבת: ${lesson.title}`}
     >
       <header className="flex flex-wrap items-center gap-3">
-        <h2 className="min-w-0 flex-1 text-2xl font-extrabold">{lesson.title}</h2>
+        <h2 className="min-w-0 flex-1 text-2xl font-extrabold">
+          <input
+            key={`${lesson.id}-${lesson.title}`}
+            defaultValue={lesson.title}
+            aria-label="שם השיעור"
+            data-tip="לחיצה לעריכת שם השיעור"
+            className="w-full rounded-xl bg-transparent px-2 py-1 -mx-2 outline-none transition hover:bg-white/70 focus:bg-white focus:ring-2 focus:ring-blue/30"
+            onKeyDown={(e) => {
+              if (e.key === "Enter") e.currentTarget.blur();
+              if (e.key === "Escape") {
+                e.currentTarget.value = lesson.title;
+                e.currentTarget.blur();
+              }
+            }}
+            onBlur={(e) => {
+              const v = e.currentTarget.value.trim();
+              if (v && v !== lesson.title) onRename(v);
+              else e.currentTarget.value = lesson.title;
+            }}
+          />
+        </h2>
         {items.length > 0 && (
           <button className="btn btn-ghost" onClick={onPresent}>
             <MonitorPlay size={16} strokeWidth={2} /> הצגה בכיתה

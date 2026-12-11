@@ -916,16 +916,18 @@ function LessonColumn({
         >
           {index + 1}
         </span>
-        <input
-          value={title}
-          onChange={(e) => {
-            setTitle(e.target.value);
-            onTitleDraft(e.target.value);
-          }}
-          onBlur={() => title.trim() && title !== lesson.title && onRename(title)}
-          className="min-w-0 flex-1 bg-transparent font-bold text-lg outline-none"
-          aria-label="שם השיעור"
-        />
+        <span className="min-w-0 flex-1" data-tip={title}>
+          <input
+            value={title}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              onTitleDraft(e.target.value);
+            }}
+            onBlur={() => title.trim() && title !== lesson.title && onRename(title)}
+            className="w-full min-w-0 bg-transparent font-bold text-lg outline-none"
+            aria-label="שם השיעור"
+          />
+        </span>
         {/* מצב אחד שחשוב לראות (פתוח לתלמידים), פעולה ראשית אחת (הצגה), והשאר בתפריט. */}
         {lesson.openedAt && (
           <span className="shrink-0 text-green-600" data-tip="השיעור פתוח לתלמידים">
@@ -2702,6 +2704,7 @@ export default function Board({ groupId }: { groupId: number }) {
                       dropTarget={overLesson === l.id && dragKind === "item"}
                       types={CONTENT_TYPES.filter((t) => t.name !== "תבנית").map((t) => ({ name: t.name as string, icon: t.icon, color: TYPE_COLOR[t.name] }))}
                       onType={(itemId, type) => itemType(itemId, type)}
+                      onRename={(title) => api(`/api/lessons/${l.id}`, "PATCH", { title }).then(load)}
                       footer={<PasteZone onUrls={(urls) => addUrls(l.id, urls)} busy={busy} compact onImages={(files) => addImages(l.id, files)} onHtml={(html) => setHtmlFor({ lessonId: l.id, html })} />}
                       onClose={() => setExpandedLesson(null)}
                       onPresent={() => setPresenting(l.id)}

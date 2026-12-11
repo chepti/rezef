@@ -49,10 +49,10 @@ export function WeekChip({
         <span
           className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-medium ${isHere ? "text-white" : past ? "bg-page text-muted" : "bg-page text-ink"}`}
           style={isHere ? { background: color } : undefined}
-          data-tip={`שבוע שמתחיל ב-${dateLabel(week)}`}
+          data-tip={`מתוכנן ללמד בשבוע שמתחיל ב-${dateLabel(week)}. התאריך נקבע לפי מקום השיעור ברצף ולוח השנה, ומתעדכן כשמסדרים מחדש`}
         >
           {isHere && <MapPin size={12} strokeWidth={2} />}
-          {isHere ? "השבוע" : `שבוע ${shortWeek(week)}`}
+          {isHere ? "השבוע" : `שבוע של ${shortWeek(week)}`}
         </span>
       ) : null}
       {extension && (
