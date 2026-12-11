@@ -57,6 +57,8 @@ async function call(path: string, method: string, body?: unknown) {
 const structureOf = (topics: Topic[]) => topics.map((t) => ({ topicId: t.id, lessonIds: t.lessons.map((l) => l.id) }));
 
 // תצוגה ועריכה של פריסה שנתית: בקטלוג — תצוגה מקדימה ובחירה; פריסה אישית — עריכה (סדר נושאים, העברת שיעורים) והפעלה ברצף.
+const NEW_GROUP = "__new";
+
 export default function PlanView({ planId }: { planId: number }) {
   const router = useRouter();
   const dialog = useDialog();
@@ -322,6 +324,20 @@ export default function PlanView({ planId }: { planId: number }) {
     });
   }
 
+  async function createGroup() {
+    const name = await dialog.prompt({ title: "קבוצה חדשה", label: "שם הקבוצה", confirmLabel: "יצירה" });
+    if (!name?.trim()) return;
+    const res = await fetch("/api/groups", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: name.trim(), className: plan.grade ?? undefined, subjectName: plan.subject ?? undefined }),
+    });
+    const body = (await res.json().catch(() => ({}))) as { group?: Group };
+    if (!res.ok || !body.group) return setError("לא הצלחנו ליצור את הקבוצה");
+    setGroups((gs) => [...gs, body.group as Group]);
+    setGroupId(String(body.group.id));
+  }
+
   const back = isCatalog ? `/plans${groupParam ? `?group=${groupParam}` : ""}` : plan.groupId ? `/g/${plan.groupId}` : "/";
   const tags = [plan.subject, plan.grade && `כיתה ${plan.grade}`, plan.sector, plan.textbook].filter(Boolean) as string[];
 
@@ -363,7 +379,7 @@ export default function PlanView({ planId }: { planId: number }) {
             {groupParam ? (
               <span className="text-sm">הפריסה תיבחר לקבוצה: {groups.find((g) => String(g.id) === groupParam)?.name ?? "…"}</span>
             ) : (
-              <select className="field !w-auto" value={groupId} onChange={(e) => setGroupId(e.target.value)} aria-label="קבוצה">
+              <select className="field !w-auto" value={groupId} onChange={(e) => (e.target.value === NEW_GROUP ? createGroup() : setGroupId(e.target.value))} aria-label="קבוצה">
                 <option value="">לאיזו קבוצה?</option>
                 {groups.map((g) => (
                   <option key={g.id} value={g.id}>
@@ -371,6 +387,8 @@ export default function PlanView({ planId }: { planId: number }) {
                     {g.className ? ` · ${g.className}` : ""}
                   </option>
                 ))}
+                <option disabled>──────────</option>
+                <option value={NEW_GROUP}>+ יצירת קבוצה חדשה</option>
               </select>
             )}
             <button type="button" className="btn btn-primary" disabled={busy || !groupId} onClick={() => adopt(false)} data-tip="נוצר עותק אישי שאפשר לסדר ולשנות לפני שמפעילים">
