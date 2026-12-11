@@ -27,6 +27,31 @@ const FILTERS: Array<{ key: keyof Facets; label: string }> = [
   { key: "textbook", label: "ספר לימוד מלווה" },
 ];
 
+// פס איור בצד כל פריסה: לפי תחום הדעת, ובגוון שמתאים לגיל (א-ג, ד-ו, ז ומעלה).
+const STRIP_KEYS: Array<[RegExp, string]> = [
+  [/מדעי המחשב|מחשב/, "cs"],
+  [/מדע|טכנולוג|פיזיקה|כימיה|ביולוגיה/, "science"],
+  [/תנ"ך|תנך/, "tanakh"],
+  [/תושב"ע|תושבע|משנה|תלמוד/, "toshba"],
+  [/עברית|לשון/, "hebrew"],
+  [/מתמטיקה|חשבון|גאומטריה/, "math"],
+  [/אנגלית/, "english"],
+  [/ערבית/, "arabic"],
+  [/היסטוריה/, "history"],
+  [/גאוגרפיה|גיאוגרפיה/, "geography"],
+  [/ספרות/, "literature"],
+  [/אזרחות|מולדת|חברה/, "civics"],
+  [/אמנות|ציור|תיאטרון|קולנוע/, "art"],
+  [/מוסיקה|מוזיקה/, "music"],
+  [/חינוך גופני|ספורט/, "pe"],
+];
+function stripFor(subject: string | null, grade: string | null): string {
+  const key = STRIP_KEYS.find(([re]) => re.test(subject ?? ""))?.[1] ?? "culture";
+  const n = "אבגדהוזחט".indexOf((grade ?? "").replace(/[^א-ט]/g, "")[0] ?? "") + 1;
+  const band = n >= 7 ? "c" : n >= 4 ? "b" : "a";
+  return `/plan-strips/${key}-${band}.jpg`;
+}
+
 // קטלוג הפריסות השנתיות: סינון לפי תחום דעת ושכבה, ובמידת הצורך מגזר וספר לימוד.
 export default function PlansCatalog() {
   const router = useRouter();
@@ -154,7 +179,9 @@ export default function PlansCatalog() {
       <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {data?.plans.map((p) => (
           <li key={p.id}>
-            <Link href={`/plans/${p.id}${withGroup}`} className="flex h-full flex-col gap-2 rounded-2xl border border-line bg-white p-4 transition hover:border-blue hover:shadow-sm">
+            <Link href={`/plans/${p.id}${withGroup}`} className="relative flex h-full flex-col gap-2 overflow-hidden rounded-2xl border border-line bg-white p-4 ps-[5.25rem] transition hover:border-blue hover:shadow-sm">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={stripFor(p.subject, p.grade)} alt="" aria-hidden="true" loading="lazy" className="absolute inset-y-0 start-0 w-16 object-cover" />
               <div className="flex flex-wrap gap-1.5 text-xs">
                 {[p.subject, p.grade && `כיתה ${p.grade}`, p.sector, p.textbook].filter(Boolean).map((t) => (
                   <span key={t as string} className="rounded-full bg-blue-soft px-2.5 py-0.5 text-blue-dark">
