@@ -2475,6 +2475,7 @@ export default function Board({ groupId }: { groupId: number }) {
             items: l.items.map((li) => ({ id: li.id, phase: li.phase, isAssignment: li.isAssignment, featured: Boolean(li.featured), item: { title: li.item.title } })),
           }))}
           topics={data.topics}
+          currentTopicId={data.sequence.currentTopicId}
           onChanged={load}
           onClose={() => setManageOpen(false)}
         />
