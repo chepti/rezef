@@ -6,7 +6,7 @@ import { TYPE_META, typeOf } from "./content-types";
 import { RichText } from "./rich-text";
 import { useActivityTracker } from "./activity-tracker";
 
-type Submission = { answer: string; link: string | null; rating: number | null; needsHelp: boolean; feedback: string; updatedAt: string };
+type Submission = { answer: string; link: string | null; rating: number | null; needsHelp: boolean; helpNote?: string; helpResolved?: boolean; feedback: string; updatedAt: string };
 type ViewItem = {
   id: number;
   title: string;
@@ -165,6 +165,9 @@ function Viewer({
   const [link, setLink] = useState(item.submission?.link ?? "");
   const [rating, setRating] = useState<number | null>(item.submission?.rating ?? null);
   const [needsHelp, setNeedsHelp] = useState(item.submission?.needsHelp ?? false);
+  const [helpNote, setHelpNote] = useState(item.submission?.helpNote ?? "");
+  // המורה סימנה שהבקשה טופלה. נשאר כך עד שהתלמיד משנה את הבקשה או מבקש שוב.
+  const [helpResolved, setHelpResolved] = useState(item.submission?.helpResolved ?? false);
   const [state, setState] = useState<"idle" | "busy" | "saved">("idle");
   const [error, setError] = useState("");
 
@@ -187,26 +190,41 @@ function Viewer({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  async function send(remove: boolean) {
+  async function send(remove: boolean, reopenHelp = false) {
     setState("busy");
     setError("");
     try {
       const res = await fetch("/api/student/submissions", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(remove ? { lessonItemId: item.id, remove: true } : { lessonItemId: item.id, answer, link: link.trim() || null, rating, needsHelp }),
+        body: JSON.stringify(remove ? { lessonItemId: item.id, remove: true } : { lessonItemId: item.id, answer, link: link.trim() || null, rating, needsHelp, helpNote: needsHelp ? helpNote : "", reopenHelp }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? "ההגשה לא נשמרה");
       onSaved(
-        remove ? null : { answer: answer.trim(), link: link.trim() || null, rating, needsHelp, feedback: item.submission?.feedback ?? "", updatedAt: new Date().toISOString() },
+        remove
+          ? null
+          : {
+              answer: answer.trim(),
+              link: link.trim() || null,
+              rating,
+              needsHelp,
+              helpNote: needsHelp ? helpNote.trim() : "",
+              // שינוי בטקסט או בקשה חוזרת פותחים את הבקשה מחדש, כמו בשרת.
+              helpResolved: needsHelp && !reopenHelp && helpResolved && helpNote.trim() === (item.submission?.helpNote ?? ""),
+              feedback: item.submission?.feedback ?? "",
+              updatedAt: new Date().toISOString(),
+            },
       );
+      if (reopenHelp || helpNote.trim() !== (item.submission?.helpNote ?? "")) setHelpResolved(false);
       setState(remove ? "idle" : "saved");
       if (remove) {
         setAnswer("");
         setLink("");
         setRating(null);
         setNeedsHelp(false);
+        setHelpNote("");
+        setHelpResolved(false);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "ההגשה לא נשמרה");
@@ -363,6 +381,31 @@ function Viewer({
               <LifeBuoy size={16} strokeWidth={2} />
               {needsHelp ? "ביקשתי עזרה מהמורה" : "אני צריך/ה עזרה"}
             </button>
+
+            {needsHelp && (
+              <div className="flex flex-col gap-1.5">
+                {helpResolved && !isTeacher && (
+                  <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-green-600/10 px-3 py-2 text-sm text-green-800" role="status">
+                    <Check size={15} strokeWidth={2} /> המורה סימנה שהעניין טופל.
+                    <button type="button" className="ms-auto rounded-full border border-green-700/40 px-3 py-0.5 text-xs font-medium transition hover:bg-green-600/10" disabled={state === "busy"} onClick={() => send(false, true)}>
+                      עדיין צריך/ה עזרה
+                    </button>
+                  </div>
+                )}
+                <label className="flex flex-col gap-1 text-sm">
+                  <span className="font-medium">איזו עזרה צריך?</span>
+                  <textarea
+                    className="block min-h-16 w-full resize-y rounded-2xl border border-line bg-page/60 px-3 py-2 outline-none focus:border-coral"
+                    value={helpNote}
+                    onChange={(e) => setHelpNote(e.target.value)}
+                    maxLength={500}
+                    placeholder="למשל: לא הבנתי את שאלה 2, או הקישור לא נפתח אצלי"
+                    disabled={isTeacher}
+                  />
+                </label>
+                <p className="text-xs text-muted">הבקשה נשלחת למורה עם ההגשה, כשלוחצים על &quot;הגשה&quot; או &quot;עדכון ההגשה&quot;.</p>
+              </div>
+            )}
 
             {error && (
               <p className="text-sm text-coral" role="alert">

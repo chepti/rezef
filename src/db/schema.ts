@@ -260,6 +260,9 @@ export const submissions = pgTable(
     link: text("link"),
     rating: integer("rating"),
     needsHelp: boolean("needs_help").notNull().default(false),
+    // איזו עזרה התלמיד צריך (טקסט חופשי), ומתי המורה סימנה שהעניין טופל. בקשה חדשה או שינוי בטקסט פותחים אותה מחדש.
+    helpNote: text("help_note").notNull().default(""),
+    helpResolvedAt: timestamp("help_resolved_at"),
     // משוב קצר מהמורה, שהתלמיד רואה ליד ההגשה.
     feedback: text("feedback").notNull().default(""),
     feedbackAt: timestamp("feedback_at"),

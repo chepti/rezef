@@ -36,6 +36,7 @@ import LinkPreviewDialog from "./board-link-preview";
 import LessonMode from "./board-lesson-mode";
 import { Menu, MenuDivider, MenuItem, PickPill } from "./ui-menu";
 import SubmissionsDialog from "./board-submissions";
+import HelpDialog from "./board-help";
 import StudentManage from "./board-student-manage";
 import { imageFiles, imageFileToDataUrl } from "./image-upload";
 import GroupSettings from "./board-settings";
@@ -67,6 +68,7 @@ import {
   Library,
   Link2,
   Eye,
+  LifeBuoy,
   ExternalLink,
   EyeOff,
   GraduationCap,
@@ -1815,6 +1817,7 @@ export default function Board({ groupId }: { groupId: number }) {
   const [presenting, setPresenting] = useState<number | null>(null);
   const [subCounts, setSubCounts] = useState<SubCounts>({ members: 0, counts: {} });
   const [subsFor, setSubsFor] = useState<LessonItem | null>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [previewFor, setPreviewFor] = useState<LessonItem | null>(null);
   const [actCounts, setActCounts] = useState<ActCounts>({});
   const [activityFor, setActivityFor] = useState<LessonItem | null>(null);
@@ -2449,6 +2452,12 @@ export default function Board({ groupId }: { groupId: number }) {
           <a className="btn btn-ghost" href={`/s/g/${group.id}`} data-tour="student-view" data-tip="כך התלמידים רואים את הקבוצה: רק שיעורים שפתחת להם">
             <GraduationCap size={16} strokeWidth={2} /> תצוגת תלמיד
           </a>
+          {Object.values(subCounts.counts).reduce((n, c) => n + c.help, 0) > 0 && (
+            <button className="btn btn-ghost !border-coral/50 !text-coral" onClick={() => setHelpOpen(true)} data-tip="תלמידים שביקשו עזרה במטלה: מה כתבו, ולסמן מה טופל">
+              <LifeBuoy size={16} strokeWidth={2} /> בקשות עזרה
+              <span className="rounded-full bg-coral px-2 py-0.5 text-xs font-bold tabular-nums text-white">{Object.values(subCounts.counts).reduce((n, c) => n + c.help, 0)}</span>
+            </button>
+          )}
           <button className="btn btn-ghost" onClick={() => setManageOpen(true)} data-tip="לפתוח כמה שיעורים יחד, לסמן מטלות ולבחור מה מובלט לתלמידים">
             <ListChecks size={16} strokeWidth={2} /> ניהול תצוגה
           </button>
@@ -2552,6 +2561,8 @@ export default function Board({ groupId }: { groupId: number }) {
             onClose={() => setPreviewFor(null)}
           />
         ))}
+
+      {helpOpen && <HelpDialog groupId={group.id} onClose={() => setHelpOpen(false)} onChanged={load} />}
 
       {subsFor && (
         <SubmissionsDialog

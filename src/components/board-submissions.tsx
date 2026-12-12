@@ -12,6 +12,8 @@ type Row = {
     link: string | null;
     rating: number | null;
     needsHelp: boolean;
+    helpNote?: string;
+    helpResolved?: boolean;
     feedback: string;
     updatedAt: string;
   } | null;
@@ -23,6 +25,24 @@ function SubmissionCard({ row, onSaved }: { row: Row; onSaved: () => void }) {
   const sub = row.submission;
   const [feedback, setFeedback] = useState(sub?.feedback ?? "");
   const [state, setState] = useState<"idle" | "busy" | "saved" | "error">("idle");
+
+  // "טופל": מסמן את בקשת העזרה כמטופלת (והתלמיד רואה זאת), או מחזיר אותה לפתוחה.
+  async function resolveHelp(resolved: boolean) {
+    if (!sub) return;
+    setState("busy");
+    try {
+      const res = await fetch(`/api/submissions/${sub.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ helpResolved: resolved }),
+      });
+      if (!res.ok) throw new Error();
+      setState("idle");
+      onSaved();
+    } catch {
+      setState("error");
+    }
+  }
 
   async function save() {
     if (!sub || feedback === sub.feedback) return;
@@ -42,7 +62,7 @@ function SubmissionCard({ row, onSaved }: { row: Row; onSaved: () => void }) {
   }
 
   return (
-    <li className={`rounded-2xl border p-3 ${sub?.needsHelp ? "border-coral/50 bg-coral/5" : "border-line"}`}>
+    <li className={`rounded-2xl border p-3 ${sub?.needsHelp && !sub.helpResolved ? "border-coral/50 bg-coral/5" : "border-line"}`}>
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-bold">{row.nickname}</span>
         {sub ? (
@@ -55,8 +75,8 @@ function SubmissionCard({ row, onSaved }: { row: Row; onSaved: () => void }) {
         )}
         {sub?.rating ? <span className="rounded-full bg-page px-2.5 py-0.5 text-xs text-muted">{RATING[sub.rating]}</span> : null}
         {sub?.needsHelp && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-coral/10 px-2.5 py-0.5 text-xs font-medium text-coral">
-            <LifeBuoy size={12} strokeWidth={2} /> ביקש/ה עזרה
+          <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${sub.helpResolved ? "bg-green-600/10 text-green-700" : "bg-coral/10 text-coral"}`}>
+            <LifeBuoy size={12} strokeWidth={2} /> {sub.helpResolved ? "עזרה: טופל" : "ביקש/ה עזרה"}
           </span>
         )}
       </div>
@@ -67,6 +87,21 @@ function SubmissionCard({ row, onSaved }: { row: Row; onSaved: () => void }) {
             <a href={sub.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 self-start text-sm text-blue-dark underline" dir="ltr">
               <ExternalLink size={14} strokeWidth={2} /> {sub.link.replace(/^https?:\/\//, "").slice(0, 60)}
             </a>
+          )}
+          {sub.needsHelp && (
+            <div className="flex flex-wrap items-start gap-2 rounded-xl bg-white px-3 py-2 text-sm">
+              <p className="min-w-0 flex-1 whitespace-pre-wrap">{sub.helpNote || "לא פירט/ה איזו עזרה."}</p>
+              <button
+                type="button"
+                className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-xs font-medium transition ${
+                  sub.helpResolved ? "border-line text-muted hover:border-blue" : "border-green-600 bg-green-600 text-white hover:bg-green-700"
+                }`}
+                disabled={state === "busy"}
+                onClick={() => resolveHelp(!sub.helpResolved)}
+              >
+                <Check size={12} strokeWidth={2} /> {sub.helpResolved ? "החזרה לפתוח" : "טופל"}
+              </button>
+            </div>
           )}
           {!sub.answer && !sub.link && <p className="text-sm text-muted">סומן כהוגש, בלי תשובה כתובה.</p>}
           <div className="flex items-start gap-2">
@@ -117,7 +152,7 @@ export default function SubmissionsDialog({ lessonItemId, title, onClose }: { le
 
   const submitted = rows?.filter((r) => r.submission) ?? [];
   // קודם מי שביקש עזרה, אחר כך מי שהגיש, ובסוף מי שעוד לא.
-  const ordered = rows ? [...rows].sort((a, b) => Number(Boolean(b.submission?.needsHelp)) - Number(Boolean(a.submission?.needsHelp)) || Number(Boolean(b.submission)) - Number(Boolean(a.submission))) : [];
+  const ordered = rows ? [...rows].sort((a, b) => Number(Boolean(b.submission?.needsHelp && !b.submission.helpResolved)) - Number(Boolean(a.submission?.needsHelp && !a.submission.helpResolved)) || Number(Boolean(b.submission)) - Number(Boolean(a.submission))) : [];
 
   return (
     <div className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-ink/40 p-4 sm:p-8" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>

@@ -10,6 +10,8 @@ const schema = z.object({
   link: z.string().max(500).nullable().optional(),
   rating: z.number().int().min(1).max(3).nullable().optional(),
   needsHelp: z.boolean().optional(),
+  helpNote: z.string().max(500).optional(),
+  reopenHelp: z.boolean().optional(),
 });
 
 export async function POST(req: Request) {
@@ -24,6 +26,8 @@ export async function POST(req: Request) {
       link: body.link ?? null,
       rating: body.rating ?? null,
       needsHelp: body.needsHelp ?? false,
+      helpNote: body.helpNote ?? "",
+      reopenHelp: body.reopenHelp ?? false,
     });
   });
 }

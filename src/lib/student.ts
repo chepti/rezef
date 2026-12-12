@@ -319,7 +319,16 @@ type SubmissionRow = typeof submissions.$inferSelect;
 
 function submissionView(row: SubmissionRow | undefined) {
   if (!row) return null;
-  return { answer: row.answer, link: row.link, rating: row.rating, needsHelp: row.needsHelp, feedback: row.feedback, updatedAt: row.updatedAt };
+  return {
+    answer: row.answer,
+    link: row.link,
+    rating: row.rating,
+    needsHelp: row.needsHelp,
+    helpNote: row.helpNote,
+    helpResolved: row.needsHelp && row.helpResolvedAt != null,
+    feedback: row.feedback,
+    updatedAt: row.updatedAt,
+  };
 }
 
 // פריט בשיעור פתוח, בקבוצה שהתלמיד חבר בה. מחזיר גם את החברות שלו.
@@ -338,7 +347,7 @@ async function memberItem(studentId: number, lessonItemId: number) {
   return row;
 }
 
-export type SubmissionInput = { answer: string; link: string | null; rating: number | null; needsHelp: boolean };
+export type SubmissionInput = { answer: string; link: string | null; rating: number | null; needsHelp: boolean; helpNote?: string; reopenHelp?: boolean };
 
 // הגשה של מטלה: תשובה, קישור לעבודה, כמה היה קשה ובקשת עזרה. הגשה חוזרת מעדכנת את הקיימת.
 export async function saveSubmission(studentId: number, lessonItemId: number, input: SubmissionInput) {
@@ -347,7 +356,23 @@ export async function saveSubmission(studentId: number, lessonItemId: number, in
   if (!row.isAssignment) throw new HttpError(404, "המטלה לא נמצאה");
   const link = input.link?.trim() || null;
   if (link && !/^https?:\/\//i.test(link)) throw new HttpError(400, "הקישור צריך להתחיל ב-http");
-  const values = { answer: input.answer.trim().slice(0, 4000), link, rating: input.rating, needsHelp: input.needsHelp, updatedAt: new Date() };
+  const helpNote = input.needsHelp ? (input.helpNote ?? "").trim().slice(0, 500) : "";
+  const [existing] = await db
+    .select()
+    .from(submissions)
+    .where(and(eq(submissions.membershipId, row.membershipId), eq(submissions.lessonItemId, lessonItemId)))
+    .limit(1);
+  // בקשה חדשה, שינוי בטקסט או "עדיין צריך עזרה" פותחים את הבקשה מחדש; שמירה חוזרת בלי שינוי משאירה אותה כטופלה.
+  const keepResolved = input.needsHelp && !input.reopenHelp && existing?.needsHelp === true && existing.helpNote === helpNote;
+  const values = {
+    answer: input.answer.trim().slice(0, 4000),
+    link,
+    rating: input.rating,
+    needsHelp: input.needsHelp,
+    helpNote,
+    helpResolvedAt: keepResolved ? (existing?.helpResolvedAt ?? null) : null,
+    updatedAt: new Date(),
+  };
   await db
     .insert(submissions)
     .values({ membershipId: row.membershipId, lessonItemId, ...values })
@@ -516,15 +541,50 @@ export async function listSubmissions(lessonItemId: number, teacherId: number) {
   });
 }
 
-export async function setFeedback(submissionId: number, teacherId: number, feedback: string) {
+export async function setFeedback(submissionId: number, teacherId: number, patch: { feedback?: string; helpResolved?: boolean }) {
   const db = await getDb();
   const [row] = await db.select().from(submissions).where(eq(submissions.id, submissionId)).limit(1);
   if (!row) throw new HttpError(404, "ההגשה לא נמצאה");
   await ownedLessonItemGroup(row.lessonItemId, teacherId);
-  await db
-    .update(submissions)
-    .set({ feedback: feedback.trim().slice(0, 1000), feedbackAt: new Date() })
-    .where(eq(submissions.id, submissionId));
+  const set: Partial<typeof submissions.$inferInsert> = {};
+  if (patch.feedback !== undefined) {
+    set.feedback = patch.feedback.trim().slice(0, 1000);
+    set.feedbackAt = new Date();
+  }
+  // "טופל": התלמיד רואה שהמורה טיפלה, ובקשה חדשה שלו תפתח אותה מחדש.
+  if (patch.helpResolved !== undefined) set.helpResolvedAt = patch.helpResolved ? new Date() : null;
+  if (Object.keys(set).length === 0) return;
+  await db.update(submissions).set(set).where(eq(submissions.id, submissionId));
+}
+
+// כל בקשות העזרה בקבוצה: פתוחות קודם (החדשות ראשונות), ואחריהן אלה שטופלו.
+export async function listHelpRequests(groupId: number, teacherId: number) {
+  const db = await getDb();
+  await ownedGroupId(groupId, teacherId);
+  const rows = await db
+    .select({
+      id: submissions.id,
+      nickname: memberships.nickname,
+      lessonItemId: lessonItems.id,
+      itemTitle: items.title,
+      lessonTitle: lessons.title,
+      helpNote: submissions.helpNote,
+      answer: submissions.answer,
+      rating: submissions.rating,
+      resolvedAt: submissions.helpResolvedAt,
+      updatedAt: submissions.updatedAt,
+    })
+    .from(submissions)
+    .innerJoin(memberships, eq(memberships.id, submissions.membershipId))
+    .innerJoin(lessonItems, eq(lessonItems.id, submissions.lessonItemId))
+    .innerJoin(items, eq(items.id, lessonItems.itemId))
+    .innerJoin(lessons, eq(lessons.id, lessonItems.lessonId))
+    .where(and(eq(memberships.groupId, groupId), eq(submissions.needsHelp, true)))
+    .orderBy(desc(submissions.updatedAt))
+    .limit(200);
+  const open = rows.filter((r) => !r.resolvedAt);
+  const resolved = rows.filter((r) => r.resolvedAt);
+  return { open, resolved };
 }
 
 // לכל מטלה בקבוצה: כמה הגישו וכמה ביקשו עזרה. בשביל המונה שעל הפריט בלוח של המורה.
@@ -534,13 +594,17 @@ export async function submissionCounts(groupId: number, teacherId: number) {
   const members = await db.select({ id: memberships.id }).from(memberships).where(eq(memberships.groupId, groupId));
   const ids = members.map((m) => m.id);
   const rows = ids.length
-    ? await db.select({ lessonItemId: submissions.lessonItemId, needsHelp: submissions.needsHelp }).from(submissions).where(inArray(submissions.membershipId, ids))
+    ? await db
+        .select({ lessonItemId: submissions.lessonItemId, needsHelp: submissions.needsHelp, helpResolvedAt: submissions.helpResolvedAt })
+        .from(submissions)
+        .where(inArray(submissions.membershipId, ids))
     : [];
   const counts: Record<number, { submitted: number; help: number }> = {};
   for (const r of rows) {
     const c = (counts[r.lessonItemId] ??= { submitted: 0, help: 0 });
     c.submitted++;
-    if (r.needsHelp) c.help++;
+    // רק בקשות פתוחות נספרות; מה שטופל לא מציף את המורה.
+    if (r.needsHelp && !r.helpResolvedAt) c.help++;
   }
   return { members: ids.length, counts };
 }

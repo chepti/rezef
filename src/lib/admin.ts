@@ -130,7 +130,7 @@ export async function overview() {
     students: await n(db.select({ n: count() }).from(students)),
     memberships: await n(db.select({ n: count() }).from(memberships)),
     submissions: await n(db.select({ n: count() }).from(submissions)),
-    helpRequests: await n(db.select({ n: count() }).from(submissions).where(eq(submissions.needsHelp, true))),
+    helpRequests: await n(db.select({ n: count() }).from(submissions).where(sql`${submissions.needsHelp} = true and ${submissions.helpResolvedAt} is null`)),
     boards: await n(db.select({ n: count() }).from(lessonBoards)),
   };
 

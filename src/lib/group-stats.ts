@@ -83,7 +83,7 @@ export async function groupStats(teacherId: number): Promise<GroupStats> {
       groupId: memberships.groupId,
       n: sql<number>`count(${submissions.id})::int`,
       recent: sql<number>`(count(*) filter (where ${submissions.updatedAt} >= ${since7}::timestamp))::int`,
-      help: sql<number>`(count(*) filter (where ${submissions.needsHelp} = true))::int`,
+      help: sql<number>`(count(*) filter (where ${submissions.needsHelp} = true and ${submissions.helpResolvedAt} is null))::int`,
       last: sql<string | null>`max(${submissions.updatedAt})`,
     })
     .from(memberships)
