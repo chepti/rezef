@@ -41,6 +41,7 @@ import { imageFiles, imageFileToDataUrl } from "./image-upload";
 import GroupSettings from "./board-settings";
 import { PaceStrip, WeekChip, type PaceInfo } from "./board-pace";
 import NoteCard from "./board-note";
+import { RichEditor } from "./rich-text";
 import { ActivityDialog, HtmlDialog, looksLikeHtml, type HtmlTarget } from "./board-html";
 import {
   ChartColumn,
@@ -110,6 +111,7 @@ type LessonItem = {
   phase: string | null;
   note: string;
   isAssignment: boolean;
+  instructions?: string;
   featured?: boolean;
   duration: string | null;
   shareNote: boolean;
@@ -140,7 +142,7 @@ type BoardData = {
   pace?: PaceInfo;
   viewer?: { isEditor: boolean; isAdmin: boolean; digest?: boolean };
 };
-type ItemPatch = Partial<Pick<LessonItem, "phase" | "note" | "isAssignment" | "duration" | "shareNote">>;
+type ItemPatch = Partial<Pick<LessonItem, "phase" | "note" | "isAssignment" | "instructions" | "duration" | "shareNote">>;
 
 // מה שנגרר מהמחסן: קישור מחומר פתוח (ייווצר פריט) או פריט קיים של המורה.
 type WhCard =
@@ -359,6 +361,7 @@ function ItemRow({
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: `li-${li.id}` });
   const [note, setNote] = useState(li.note);
+  const [instructions, setInstructions] = useState(li.instructions ?? "");
   // שינוי שם: לחיצה כפולה על הכותרת או על העיפרון. נשמר ב-Enter או ביציאה מהשדה, ו-Esc מבטל.
   // כותרת שנשלפה גנרית (Canva, סרקוני...): שדה השם נפתח מיד כדי שהמורה תשלים אותו.
   const [renaming, setRenaming] = useState(Boolean(li.item.meta?.titleGeneric));
@@ -565,6 +568,21 @@ function ItemRow({
               <Pin size={13} strokeWidth={2} /> מטלה
             </button>
           </div>
+
+          {/* מטלה: חלונית קטנה להנחיות שהתלמידים יראו בפאנל הצד. */}
+          {li.isAssignment && (
+            <div className="rounded-xl border border-orange/30 bg-orange/5 p-2.5">
+              <p className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-orange">
+                <Pin size={12} strokeWidth={2} /> הנחיות לתלמידים למטלה
+              </p>
+              <RichEditor
+                value={instructions}
+                onChange={setInstructions}
+                onBlur={() => instructions !== (li.instructions ?? "") && onChange({ instructions })}
+                placeholder="מה התלמידים צריכים לעשות עם הפריט? למשל: צפו בסרטון וענו על שתי שאלות"
+              />
+            </div>
+          )}
 
           {/* פעולות: שתי הנפוצות בשם מלא, והשאר בתפריט "עוד". */}
           <div className="flex items-center gap-1.5">

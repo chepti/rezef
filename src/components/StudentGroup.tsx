@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, CloudOff, ExternalLink, Eye, Frown, LifeBuoy, Meh, MessageSquareText, Pin, ShieldCheck, Smile, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, CloudOff, ExternalLink, Eye, Frown, LifeBuoy, Meh, MessageSquareText, Pin, ShieldCheck, Smile, X, ClipboardList } from "lucide-react";
 import { TYPE_META, typeOf } from "./content-types";
+import { RichText } from "./rich-text";
 import { useActivityTracker } from "./activity-tracker";
 
 type Submission = { answer: string; link: string | null; rating: number | null; needsHelp: boolean; feedback: string; updatedAt: string };
@@ -15,6 +16,7 @@ type ViewItem = {
   url: string;
   phase: string | null;
   isAssignment: boolean;
+  instructions?: string;
   featured: boolean;
   seen: boolean;
   submission: Submission | null;
@@ -292,6 +294,15 @@ function Viewer({
               <Pin size={18} strokeWidth={2} className="text-orange" /> המטלה שלי
             </h3>
 
+            {item.instructions?.trim() && (
+              <div className="rounded-2xl border border-orange/30 bg-orange/5 p-3">
+                <p className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-orange">
+                  <ClipboardList size={14} strokeWidth={2} /> מה לעשות
+                </p>
+                <RichText text={item.instructions} />
+              </div>
+            )}
+
             {item.submission?.feedback && (
               <div className="rounded-2xl bg-blue-soft p-3">
                 <p className="mb-1 flex items-center gap-1.5 text-xs font-bold text-blue-dark">
@@ -450,15 +461,15 @@ export default function StudentGroup({ groupId }: { groupId: number }) {
   const lesson = view ? (view.lessons.find((l) => l.id === selected) ?? view.lessons[0] ?? null) : null;
   // נושאים לפי סדר הלימוד (הישן מימין). רק הנושא של השיעור הנבחר מוצג בשיעוריו; השאר מתכווצים לריבוע אחד שנפתח בלחיצה.
   const topicRuns = useMemo(() => {
-    const runs: Array<{ key: string; topicId: number | null; lessons: typeof ordered }> = [];
-    for (const l of ordered) {
-      const key = String(l.topicId ?? "none");
-      const run = runs.find((r) => r.key === key);
-      if (run) run.lessons.push(l);
-      else runs.push({ key, topicId: l.topicId, lessons: [l] });
-    }
+    if (!view) return [];
+    // סדר הרצף: הנושאים לפי מיקומם ברצף (הראשון מימין), והשיעורים בכל נושא לפי מספרם. לא לפי מועד הפתיחה.
+    const runs: Array<{ key: string; topicId: number | null; lessons: ViewLesson[] }> = view.topics
+      .map((t) => ({ key: String(t.id), topicId: t.id as number | null, lessons: view.lessons.filter((l) => l.topicId === t.id).sort((a, b) => a.number - b.number) }))
+      .filter((r) => r.lessons.length > 0);
+    const rest = view.lessons.filter((l) => l.topicId == null || !view.topics.some((t) => t.id === l.topicId));
+    if (rest.length > 0) runs.push({ key: "none", topicId: null, lessons: rest.sort((a, b) => a.number - b.number) });
     return runs;
-  }, [ordered]);
+  }, [view]);
   const activeKey = String(lesson?.topicId ?? "none");
 
   if (error && !view) return <p className="p-10 text-coral">{error}</p>;
@@ -569,7 +580,8 @@ export default function StudentGroup({ groupId }: { groupId: number }) {
                 if (run.key !== activeKey) {
                   // נושא מכווץ: ריבוע אחד עם שם הנושא, מספר השיעורים וכמה מטלות מחכות. לחיצה פותחת אותו ומכווצת את הנוכחי.
                   const tasksLeft = run.lessons.reduce((n, l) => n + l.items.filter((i) => i.isAssignment && !i.submission).length, 0);
-                  const newest = run.lessons[run.lessons.length - 1];
+                  // בפתיחת נושא מוצג השיעור שנפתח בו אחרון.
+                  const newest = [...run.lessons].sort((a, b) => (b.openedAt ?? "").localeCompare(a.openedAt ?? ""))[0];
                   return (
                     <li key={run.key}>
                       <button

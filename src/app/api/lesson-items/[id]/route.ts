@@ -8,6 +8,7 @@ const schema = z.object({
   phase: z.enum(["הקניה", "תרגול", "הערכה", "רקע", "העשרה"]).nullable().optional(),
   level: z.enum(["base", "mid", "advanced"]).nullable().optional(),
   isAssignment: z.boolean().optional(),
+  instructions: z.string().max(3000).optional(),
   featured: z.boolean().optional(),
   shareNote: z.boolean().optional(),
   duration: z.string().regex(DURATION_PATTERN).nullable().optional(),

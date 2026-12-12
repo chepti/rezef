@@ -706,6 +706,7 @@ export async function updateLessonItem(
     phase?: string | null;
     level?: string | null;
     isAssignment?: boolean;
+    instructions?: string;
     featured?: boolean;
     duration?: string | null;
     shareNote?: boolean;
@@ -727,6 +728,7 @@ export async function updateLessonItem(
   if (patch.phase !== undefined) set.phase = patch.phase;
   if (patch.level !== undefined) set.level = patch.level;
   if (patch.isAssignment !== undefined) set.isAssignment = patch.isAssignment;
+  if (patch.instructions !== undefined) set.instructions = patch.instructions.slice(0, 3000);
   if (Object.keys(set).length === 0) return;
   await db.update(lessonItems).set(set).where(eq(lessonItems.id, id));
 }

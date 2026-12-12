@@ -169,6 +169,8 @@ export const lessonItems = pgTable("lesson_items", {
   // רמת קושי לחומרים מדורגים: base | mid | advanced
   level: text("level"),
   isAssignment: boolean("is_assignment").notNull().default(false),
+  // הנחיות המורה לתלמידים למטלה (טקסט עם הדגשה, כותרת ורשימה). מוצג בפאנל הצד של התלמיד.
+  instructions: text("instructions").notNull().default(""),
   // הפריט המובלט בעמוד התלמיד (כרטיס גדול, ראשון). פריט אחד לכל היותר בשיעור.
   featured: boolean("featured").notNull().default(false),
   // משך מתוכנן, באותה סקאלה כמו טופס ההעלאה בחומר פתוח: quarter | half | lesson | double | unit

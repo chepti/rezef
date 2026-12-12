@@ -306,6 +306,7 @@ export async function studentGroupView(groupId: number) {
             url: (r.item.openstuffPostId ? links.get(r.item.openstuffPostId) : null) ?? r.item.url,
             phase: r.li.phase,
             isAssignment: r.li.isAssignment,
+            instructions: r.li.isAssignment ? r.li.instructions : "",
             featured: r.li.featured,
             seen: seenIds.has(r.li.id),
             submission: submissionView(submissionOf.get(r.li.id)),
