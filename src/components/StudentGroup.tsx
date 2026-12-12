@@ -448,6 +448,18 @@ export default function StudentGroup({ groupId }: { groupId: number }) {
   // בסרגל השיעורים הסדר הוא סדר הלימוד (הישן מימין), והשיעור האחרון שנפתח נבחר כברירת מחדל.
   const ordered = useMemo(() => (view ? [...view.lessons].reverse() : []), [view]);
   const lesson = view ? (view.lessons.find((l) => l.id === selected) ?? view.lessons[0] ?? null) : null;
+  // נושאים לפי סדר הלימוד (הישן מימין). רק הנושא של השיעור הנבחר מוצג בשיעוריו; השאר מתכווצים לריבוע אחד שנפתח בלחיצה.
+  const topicRuns = useMemo(() => {
+    const runs: Array<{ key: string; topicId: number | null; lessons: typeof ordered }> = [];
+    for (const l of ordered) {
+      const key = String(l.topicId ?? "none");
+      const run = runs.find((r) => r.key === key);
+      if (run) run.lessons.push(l);
+      else runs.push({ key, topicId: l.topicId, lessons: [l] });
+    }
+    return runs;
+  }, [ordered]);
+  const activeKey = String(lesson?.topicId ?? "none");
 
   if (error && !view) return <p className="p-10 text-coral">{error}</p>;
   if (!view) return <p className="p-10 text-muted">טוענים…</p>;
@@ -552,12 +564,40 @@ export default function StudentGroup({ groupId }: { groupId: number }) {
             )}
             <div ref={strip} onScroll={measure} className="overflow-x-auto no-scrollbar">
             <ol className="flex w-max items-stretch gap-2">
-              {ordered.map((l) => {
-                const topic = topicOf(l.topicId);
-                const active = l.id === lesson?.id;
-                const tasks = l.items.filter((i) => i.isAssignment);
-                const left = tasks.filter((i) => !i.submission).length;
-                return (
+              {topicRuns.map((run) => {
+                const topic = topicOf(run.topicId);
+                if (run.key !== activeKey) {
+                  // נושא מכווץ: ריבוע אחד עם שם הנושא, מספר השיעורים וכמה מטלות מחכות. לחיצה פותחת אותו ומכווצת את הנוכחי.
+                  const tasksLeft = run.lessons.reduce((n, l) => n + l.items.filter((i) => i.isAssignment && !i.submission).length, 0);
+                  const newest = run.lessons[run.lessons.length - 1];
+                  return (
+                    <li key={run.key}>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          setSelected(newest.id);
+                          e.currentTarget.scrollIntoView({ behavior: "smooth", inline: "nearest", block: "nearest" });
+                        }}
+                        data-tip={`${topic?.name ?? "בלי נושא"}: ${run.lessons.length === 1 ? "שיעור אחד" : `${run.lessons.length} שיעורים`}. לחצו לפתיחה`}
+                        className="flex h-full w-32 flex-col gap-1 rounded-2xl bg-white/15 px-3 py-2.5 text-start transition hover:bg-white/25"
+                      >
+                        <span className="flex items-center gap-2">
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums text-white ring-2 ring-white/70" style={{ background: topic?.color ?? "var(--blue)" }}>
+                            {run.lessons.length}
+                          </span>
+                          {tasksLeft > 0 && <span className="ms-auto rounded-full bg-white/25 px-2 py-0.5 text-[0.65rem] font-medium">{tasksLeft} להגשה</span>}
+                        </span>
+                        <span className="line-clamp-2 text-sm font-bold leading-snug">{topic?.name ?? "בלי נושא"}</span>
+                        <span className="text-[0.7rem] opacity-80">{run.lessons.length === 1 ? "שיעור אחד" : `${run.lessons.length} שיעורים`}</span>
+                      </button>
+                    </li>
+                  );
+                }
+                return run.lessons.map((l) => {
+                  const active = l.id === lesson?.id;
+                  const tasks = l.items.filter((i) => i.isAssignment);
+                  const left = tasks.filter((i) => !i.submission).length;
+                  return (
                   <li key={l.id}>
                     <button
                       type="button"
@@ -589,6 +629,7 @@ export default function StudentGroup({ groupId }: { groupId: number }) {
                     </button>
                   </li>
                 );
+                });
               })}
             </ol>
             </div>
