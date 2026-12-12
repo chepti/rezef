@@ -94,6 +94,9 @@ export async function buildDigest(teacherId: number, week = upcomingWeek()): Pro
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const dm = (iso: string) => `${Number(iso.slice(8, 10))}.${Number(iso.slice(5, 7))}`;
 
+// כיתוב הכפתור מתחלף בין קבוצות ובין שבועות, בלשון ניטרלית (בלי פנייה בזכר או בנקבה).
+const BUTTON_LABELS = ["לבנות שיעור אגדי", "לתכנן את השיעור", "להכין שיעור מנצח", "לעבוד על השיעור", "לבנות את השיעור הקרוב", "להתחיל לתכנן"];
+
 const BLUE = "#3d5fd9";
 const INK = "#1f2937";
 const MUTED = "#6b7280";
@@ -108,7 +111,7 @@ function pill(href: string, label: string, primary: boolean) {
 export async function renderDigest(teacher: { id: number; displayName: string }, week: string, list: DigestGroup[]) {
   const app = APP();
   const blocks: string[] = [];
-  for (const g of list) {
+  for (const [index, g] of list.entries()) {
     const back = `${app}/api/digest/act?t=${await signDigestAction({ t: teacher.id, a: "back", s: g.sequenceId, l: g.lessonId, w: week })}`;
     const ahead = `${app}/api/digest/act?t=${await signDigestAction({ t: teacher.id, a: "ahead", s: g.sequenceId, l: g.lessonId, w: week })}`;
     const recs = g.recommendations
@@ -122,17 +125,18 @@ export async function renderDigest(teacher: { id: number; displayName: string },
       .join("");
     blocks.push(`
 <div style="border:1px solid #e5e7eb;border-radius:20px;padding:18px 20px;margin:0 0 16px;background:#ffffff;">
-  <p style="margin:0 0 4px;color:${MUTED};font-size:13px;">${esc(g.groupName)}${g.topicName ? ` · ${esc(g.topicName)}` : ""}</p>
-  <h2 style="margin:0 0 12px;font-size:20px;color:${INK};">${esc(g.lessonTitle)}${g.kind === "extension" ? ` <span style="font-size:12px;color:${MUTED};font-weight:400;">(הרחבה)</span>` : ""}</h2>
-  ${recs ? `<p style="margin:0 0 4px;font-size:13px;color:${MUTED};">אולי יתאים לשיעור, מהמאגר של חומר פתוח:</p><table role="presentation" style="border-collapse:collapse;width:100%;">${recs}</table>` : ""}
-  <div style="margin-top:12px;">${pill(`${app}/g/${g.groupId}?lesson=${g.lessonId}`, "בואי לבנות שיעור אגדי", true)}</div>
+  <h3 style="margin:0 0 2px;font-size:24px;line-height:1.25;color:${INK};">${esc(g.groupName)}</h3>
+  ${g.topicName ? `<p style="margin:0 0 10px;color:${MUTED};font-size:14px;">${esc(g.topicName)}</p>` : ""}
+  <h2 style="margin:0 0 12px;font-size:18px;color:${BLUE};">${esc(g.lessonTitle)}${g.kind === "extension" ? ` <span style="font-size:12px;color:${MUTED};font-weight:400;">(הרחבה)</span>` : ""}</h2>
+  ${recs ? `<p style="margin:0 0 4px;font-size:13px;color:${MUTED};">אפשר לשלב בשיעור, מהמאגר של חומר פתוח:</p><table role="presentation" style="border-collapse:collapse;width:100%;">${recs}</table>` : ""}
+  <div style="margin-top:12px;">${pill(`${app}/g/${g.groupId}?lesson=${g.lessonId}`, BUTTON_LABELS[(week.charCodeAt(9) + index) % BUTTON_LABELS.length], true)}</div>
   <p style="margin:10px 0 0;font-size:13px;color:${MUTED};">הקצב לא מדויק?
     <a href="${esc(back)}" style="color:${BLUE};">עוד לא סיימנו את הקודם</a> ·
     <a href="${esc(ahead)}" style="color:${BLUE};">כבר עברנו אותו</a></p>
 </div>`);
   }
   const optout = `${app}/api/digest/act?t=${await signDigestAction({ t: teacher.id, a: "optout" })}`;
-  const subject = list.length === 1 ? `השבוע ברצף: ${list[0].lessonTitle}` : `השבוע ברצף: ${list.length} שיעורים מחכים לך`;
+  const subject = list.length === 1 ? `השבוע ברצף: ${list[0].lessonTitle}` : `השבוע ברצף: ${list.length} שיעורים מחכים לשבוע הקרוב`;
   const html = `<!DOCTYPE html><html dir="rtl" lang="he"><head><meta charset="utf-8"></head><body style="margin:0;background:#f4f6fb;">
 <div dir="rtl" style="max-width:600px;margin:0 auto;padding:24px 16px;font-family:Arial,Helvetica,sans-serif;text-align:right;color:${INK};">
   <h1 style="font-size:22px;margin:0 0 4px;">שבוע טוב ${esc(teacher.displayName)}</h1>
