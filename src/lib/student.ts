@@ -633,12 +633,30 @@ export async function submissionCounts(groupId: number, teacherId: number) {
         .from(submissions)
         .where(inArray(submissions.membershipId, ids))
     : [];
-  const counts: Record<number, { submitted: number; help: number }> = {};
+  const counts: Record<number, { submitted: number; help: number; rating?: { avg: number; n: number } }> = {};
   for (const r of rows) {
     const c = (counts[r.lessonItemId] ??= { submitted: 0, help: 0 });
     c.submitted++;
     // רק בקשות פתוחות נספרות; מה שטופל לא מציף את המורה.
     if (r.needsHelp && !r.helpResolvedAt) c.help++;
   }
+  // ממוצע דירוג הפריט (הכוכבים הפרטיים של התלמידים), רק כשדירגו לפחות RATING_MIN_RATERS. פתקים אישיים לא נחשפים לעולם.
+  const stars = ids.length
+    ? await db.select({ lessonItemId: itemNotes.lessonItemId, stars: itemNotes.stars }).from(itemNotes).where(and(inArray(itemNotes.membershipId, ids), isNotNull(itemNotes.stars)))
+    : [];
+  const sums = new Map<number, { total: number; n: number }>();
+  for (const r of stars) {
+    const s = sums.get(r.lessonItemId) ?? { total: 0, n: 0 };
+    s.total += r.stars ?? 0;
+    s.n++;
+    sums.set(r.lessonItemId, s);
+  }
+  for (const [lessonItemId, s] of sums) {
+    if (s.n < RATING_MIN_RATERS) continue;
+    const c = (counts[lessonItemId] ??= { submitted: 0, help: 0 });
+    c.rating = { avg: Math.round((s.total / s.n) * 10) / 10, n: s.n };
+  }
   return { members: ids.length, counts };
 }
+
+const RATING_MIN_RATERS = 5;

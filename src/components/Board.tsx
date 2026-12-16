@@ -93,6 +93,7 @@ import {
   X,
   Maximize,
   Scissors,
+  Star,
 } from "lucide-react";
 
 type Item = {
@@ -340,6 +341,7 @@ function ItemRow({
   onPublish,
   onType,
   subs,
+  rating,
   onSubs,
   onPreview,
   act,
@@ -355,6 +357,8 @@ function ItemRow({
   onPublish: () => void;
   onType: (type: string) => void;
   subs?: { submitted: number; help: number; members: number };
+  // ממוצע דירוג התלמידים, מוצג רק כשדירגו לפחות חמישה.
+  rating?: { avg: number; n: number };
   onSubs: () => void;
   onPreview: () => void;
   // פעילות HTML: כמה תלמידים עבדו בה ומה אחוז ההצלחה הממוצע.
@@ -482,6 +486,14 @@ function ItemRow({
                 </span>
               )
             ))}
+          {rating && (
+            <span
+              className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium tabular-nums text-amber-700"
+              data-tip={`ממוצע הדירוג של ${rating.n} תלמידים (כוכבים, מתוך 5)`}
+            >
+              <Star size={12} strokeWidth={2} className="fill-amber-400" /> {rating.avg}
+            </span>
+          )}
           {li.item.kind === "html" && (
             <button
               type="button"
@@ -808,7 +820,7 @@ function PasteZone({
 /* ---------- עמודת שיעור ---------- */
 
 // כמה תלמידים בקבוצה, ולכל מטלה כמה הגישו וכמה ביקשו עזרה.
-type SubCounts = { members: number; counts: Record<number, { submitted: number; help: number }> };
+type SubCounts = { members: number; counts: Record<number, { submitted: number; help: number; rating?: { avg: number; n: number } }> };
 // לכל פעילות HTML: כמה תלמידים עבדו בה ואחוז ההצלחה הממוצע.
 type ActCounts = Record<number, { students: number; percent: number | null }>;
 
@@ -1082,6 +1094,7 @@ function LessonColumn({
               onType={(type) => onItemType(li.itemId, type)}
               onRename={(title) => onItemRename(li.itemId, title)}
               subs={subCounts.members ? { members: subCounts.members, submitted: subCounts.counts[li.id]?.submitted ?? 0, help: subCounts.counts[li.id]?.help ?? 0 } : undefined}
+              rating={subCounts.counts[li.id]?.rating}
               onSubs={() => onSubs(li)}
               onPreview={() => onPreview(li)}
               act={li.item.kind === "html" ? { members: subCounts.members, students: actCounts[li.id]?.students ?? 0, percent: actCounts[li.id]?.percent ?? null } : undefined}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, CloudOff, ExternalLink, Eye, Frown, LifeBuoy, Meh, MessageSquareText, Pin, ShieldCheck, Smile, ClipboardList, Layers, PanelRightClose, PanelRightOpen, PenLine, Link2, Star, StickyNote } from "lucide-react";
 import { TYPE_META, typeOf } from "./content-types";
 import { RichText } from "./rich-text";
@@ -697,6 +697,43 @@ export default function StudentGroup({ groupId }: { groupId: number }) {
   }, [view]);
   const activeKey = String(lesson?.topicId ?? "none");
 
+  // תנועה חלקה בסרגל כשנפתח נושא אחר: הנושא שנסגר מתקפל לתיקייה, והנושא שנפתח מחליק החוצה מהתיקייה שלו,
+  // והשאר זזים למקומם החדש. הכיוון נקבע לפי המיקום האמיתי, ולכן עובד לשני הצדדים. הצילום נעשה רגע לפני הלחיצה.
+  const flipRef = useRef<Map<string, { left: number; run: string }> | null>(null);
+  function snapshotStrip() {
+    const m = new Map<string, { left: number; run: string }>();
+    strip.current?.querySelectorAll<HTMLElement>("[data-flip]").forEach((el) => m.set(el.dataset.flip!, { left: el.getBoundingClientRect().left, run: el.dataset.run ?? "" }));
+    flipRef.current = m;
+  }
+  useLayoutEffect(() => {
+    const prev = flipRef.current;
+    flipRef.current = null;
+    const root = strip.current;
+    if (!prev || !root || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let n = 0;
+    root.querySelectorAll<HTMLElement>("[data-flip]").forEach((el) => {
+      const key = el.dataset.flip!;
+      const run = el.dataset.run ?? "";
+      const now = el.getBoundingClientRect().left;
+      const was = prev.get(key);
+      const opts = { duration: 420, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "backwards" as FillMode };
+      if (was) {
+        const dx = was.left - now;
+        if (Math.abs(dx) > 1) el.animate([{ transform: `translateX(${dx}px)` }, { transform: "none" }], opts);
+      } else if (key.startsWith("l:")) {
+        // שיעור שנחשף: יוצא ממקום התיקייה שלו.
+        const from = prev.get(`f:${run}`);
+        const dx = from ? from.left - now : 0;
+        el.animate([{ opacity: 0, transform: `translateX(${dx}px) scale(0.6)` }, { opacity: 1, transform: "none" }], { ...opts, delay: n++ * 45 });
+      } else if (key.startsWith("f:")) {
+        // תיקייה שנוצרה: צומחת ממקום השיעור הראשון שלה, כאילו השיעורים נאספו אליה.
+        const first = [...prev.entries()].find(([k, v]) => k.startsWith("l:") && v.run === run)?.[1];
+        const dx = first ? first.left - now : 0;
+        el.animate([{ opacity: 0.2, transform: `translateX(${dx}px) scale(0.7)` }, { opacity: 1, transform: "none" }], opts);
+      }
+    });
+  }, [activeKey]);
+
   if (error && !view) return <p className="p-10 text-coral">{error}</p>;
   if (!view) return <p className="p-10 text-muted">טוענים…</p>;
 
@@ -814,18 +851,19 @@ export default function StudentGroup({ groupId }: { groupId: number }) {
                 if (run.key !== activeKey) {
                   // נושא מכווץ: ריבוע אחד עם שם הנושא, מספר השיעורים וכמה מטלות מחכות. לחיצה פותחת אותו ומכווצת את הנוכחי.
                   const tasksLeft = run.lessons.reduce((n, l) => n + l.items.filter((i) => i.isAssignment && !i.submission).length, 0);
-                  // בפתיחת נושא מוצג השיעור שנפתח בו אחרון.
-                  const newest = [...run.lessons].sort((a, b) => (b.openedAt ?? "").localeCompare(a.openedAt ?? ""))[0];
+                  // בפתיחת נושא מוצג השיעור הראשון שלו.
+                  const first = run.lessons[0];
                   const tc = topic?.color ?? "var(--blue)";
                   return (
                     // נושא מכווץ נראה כמו ערימת דפים: שתי שכבות מציצות מאחור, כדי לאותת שזה מכיל שיעורים ולא שיעור בודד.
-                    <li key={run.key} className="rz-pop relative mx-1.5 mt-2 self-stretch">
+                    <li key={`f:${run.key}`} data-flip={`f:${run.key}`} data-run={run.key} className="relative mx-1.5 mt-2 self-stretch">
                       <span aria-hidden className="absolute inset-0 origin-bottom -rotate-[5deg] rounded-2xl bg-white/20 ring-1 ring-white/40" />
                       <span aria-hidden className="absolute inset-0 origin-bottom rotate-[4deg] rounded-2xl bg-white/25 ring-1 ring-white/40" />
                       <button
                         type="button"
                         onClick={(e) => {
-                          setSelected(newest.id);
+                          snapshotStrip();
+                          setSelected(first.id);
                           e.currentTarget.scrollIntoView({ behavior: "smooth", inline: "nearest", block: "nearest" });
                         }}
                         data-tip={`${topic?.name ?? "בלי נושא"}: לחצו לפתיחת הנושא`}
@@ -842,16 +880,16 @@ export default function StudentGroup({ groupId }: { groupId: number }) {
                     </li>
                   );
                 }
-                return run.lessons.map((l, idx) => {
+                return run.lessons.map((l) => {
                   const active = l.id === lesson?.id;
                   const tasks = l.items.filter((i) => i.isAssignment);
                   const left = tasks.filter((i) => !i.submission).length;
                   return (
-                  // השיעורים מחליקים החוצה מהתיקייה: כל אחד יוצא ממקום הראשון, בהשהיה קטנה.
-                  <li key={l.id} className="rz-slide-out" style={{ "--i": idx, "--rz-from": `${idx * 9.5}rem` } as React.CSSProperties}>
+                  <li key={l.id} data-flip={`l:${l.id}`} data-run={run.key}>
                     <button
                       type="button"
                       onClick={(e) => {
+                        snapshotStrip();
                         setSelected(l.id);
                         // השיעור שנבחר מוצג במלואו גם אם היה חתוך בקצה הסרגל.
                         e.currentTarget.scrollIntoView({ behavior: "smooth", inline: "nearest", block: "nearest" });
