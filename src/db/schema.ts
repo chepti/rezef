@@ -273,6 +273,24 @@ export const submissions = pgTable(
   (t) => [uniqueIndex("submissions_member_item_idx").on(t.membershipId, t.lessonItemId)],
 );
 
+// פתק פרטי של תלמיד ליד פריט: הערה לעצמו ודירוג (1 עד 5 כוכבים). נראה רק לתלמיד, ולא מדווח למורה.
+export const itemNotes = pgTable(
+  "item_notes",
+  {
+    id: serial("id").primaryKey(),
+    membershipId: integer("membership_id")
+      .notNull()
+      .references(() => memberships.id, { onDelete: "cascade" }),
+    lessonItemId: integer("lesson_item_id")
+      .notNull()
+      .references(() => lessonItems.id, { onDelete: "cascade" }),
+    note: text("note").notNull().default(""),
+    stars: integer("stars"),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (t) => [uniqueIndex("item_notes_member_item_idx").on(t.membershipId, t.lessonItemId)],
+);
+
 // סימון "כבר צפיתי" של תלמיד על פריט. פרטי לתלמיד, לבחירתו, ולא מדווח למורה.
 export const itemSeen = pgTable(
   "item_seen",

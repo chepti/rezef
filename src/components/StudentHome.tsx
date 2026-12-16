@@ -176,8 +176,8 @@ export default function StudentHome({ error }: { error: string }) {
 
       {me.groups.length > 0 ? (
         <ul className="flex flex-col gap-2.5">
-          {me.groups.map((g) => (
-            <li key={g.id}>
+          {me.groups.map((g, i) => (
+            <li key={g.id} className="rz-rise" style={{ "--i": i } as React.CSSProperties}>
               <a
                 href={`/s/g/${g.id}`}
                 className="flex items-center gap-3 rounded-3xl border border-line bg-white/95 p-4 transition hover:border-blue hover:shadow-sm"

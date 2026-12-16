@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, CloudOff, ExternalLink, Eye, Frown, LifeBuoy, Meh, MessageSquareText, Pin, ShieldCheck, Smile, ClipboardList, Layers, PanelRightClose, PanelRightOpen, PenLine, Link2, Star } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, CloudOff, ExternalLink, Eye, Frown, LifeBuoy, Meh, MessageSquareText, Pin, ShieldCheck, Smile, ClipboardList, Layers, PanelRightClose, PanelRightOpen, PenLine, Link2, Star, StickyNote } from "lucide-react";
 import { TYPE_META, typeOf } from "./content-types";
 import { RichText } from "./rich-text";
 import { useActivityTracker } from "./activity-tracker";
@@ -20,6 +20,8 @@ type ViewItem = {
   instructions?: string;
   featured: boolean;
   seen: boolean;
+  note: string;
+  stars: number | null;
   submission: Submission | null;
 };
 type ViewLesson = {
@@ -73,12 +75,12 @@ function Ring({ done, total, color }: { done: number; total: number; color: stri
 
 /* ---------- כרטיס פריט ---------- */
 
-function ItemCard({ item, big, onOpen, onSeen }: { item: ViewItem; big: boolean; onOpen: () => void; onSeen: ((seen: boolean) => void) | null }) {
+function ItemCard({ item, index, big, onOpen, onSeen }: { item: ViewItem; index: number; big: boolean; onOpen: () => void; onSeen: ((seen: boolean) => void) | null }) {
   const type = typeOf(item);
   const { icon: Icon, color } = TYPE_META[type];
   const sub = item.submission;
   return (
-    <div className={`relative flex ${big ? "sm:col-span-2 sm:row-span-2" : ""}`}>
+    <div className={`rz-rise relative flex ${big ? "sm:col-span-2 sm:row-span-2" : ""}`} style={{ "--i": Math.min(index, 8) } as React.CSSProperties}>
     <button
       type="button"
       onClick={onOpen}
@@ -113,6 +115,16 @@ function ItemCard({ item, big, onOpen, onSeen }: { item: ViewItem; big: boolean;
         <p className={`font-bold leading-snug line-clamp-2 ${big ? "text-xl" : ""}`}>{item.title}</p>
         <p className="flex items-center gap-2 text-sm text-muted">
           {item.phase}
+          {item.stars != null && (
+            <span className="inline-flex items-center gap-0.5 text-amber-600" title="הדירוג שלי">
+              <Star size={14} strokeWidth={2} className="fill-amber-400" /> {item.stars}
+            </span>
+          )}
+          {item.note && (
+            <span className="inline-flex items-center gap-1 text-amber-600" title="יש לי פתק">
+              <StickyNote size={14} strokeWidth={2} />
+            </span>
+          )}
           {sub?.feedback && (
             <span className="inline-flex items-center gap-1 text-blue-dark">
               <MessageSquareText size={14} strokeWidth={2} /> יש משוב מהמורה
@@ -140,6 +152,116 @@ function ItemCard({ item, big, onOpen, onSeen }: { item: ViewItem; big: boolean;
   );
 }
 
+/* ---------- פתק פרטי ליד פריט ---------- */
+
+// הערה לעצמי ודירוג בכוכבים. נשמר אוטומטית, פרטי לתלמיד, והמורה לא רואה.
+function StickyPad({ item, onNote }: { item: ViewItem; onNote: (note: string, stars: number | null) => void }) {
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState(item.note);
+  const [stars, setStars] = useState<number | null>(item.stars);
+  const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const latest = useRef({ note, stars, dirty: false });
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const flush = useCallback(
+    async (keepalive = false) => {
+      const { note: n, stars: s } = latest.current;
+      latest.current.dirty = false;
+      setStatus("saving");
+      try {
+        const res = await fetch("/api/student/notes", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ lessonItemId: item.id, note: n, stars: s }),
+          keepalive,
+        });
+        if (!res.ok) throw new Error();
+        onNote(n.trim(), s);
+        setStatus("saved");
+      } catch {
+        latest.current.dirty = true;
+        setStatus("error");
+      }
+    },
+    [item.id, onNote],
+  );
+
+  function change(n: string, s: number | null) {
+    setNote(n);
+    setStars(s);
+    latest.current = { note: n, stars: s, dirty: true };
+    setStatus("idle");
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => void flush(), 700);
+  }
+
+  // סגירת הפריט או הפתק לא מאבדת מה שנכתב ברגע האחרון.
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+      if (latest.current.dirty) void flush(true);
+    },
+    [flush],
+  );
+
+  const has = Boolean(note.trim()) || stars != null;
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        className={`inline-flex items-center gap-2 rounded-full border-2 px-4 py-2 text-sm font-bold transition ${
+          open || has ? "border-amber-400 bg-amber-100 text-amber-800" : "border-line bg-white text-muted hover:border-amber-400 hover:text-amber-700"
+        }`}
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        title="פתק פרטי: הערה לעצמי ודירוג"
+      >
+        <StickyNote size={17} strokeWidth={2} /> הפתק שלי
+        {stars != null && (
+          <span className="inline-flex items-center gap-0.5">
+            <Star size={13} strokeWidth={2} className="fill-amber-400 text-amber-500" /> {stars}
+          </span>
+        )}
+      </button>
+      {open && (
+        <div className="rz-pop absolute end-0 top-full z-30 mt-3 w-80 max-w-[calc(100vw-2rem)] -rotate-1 rounded-2xl border border-amber-300 bg-amber-50 p-4 shadow-xl">
+          <div className="mb-2 flex items-center gap-2">
+            <StickyNote size={18} strokeWidth={2} className="text-amber-600" />
+            <span className="flex-1 font-extrabold">הפתק שלי</span>
+            <span className="text-xs text-amber-800/80">רק אני רואה אותו</span>
+          </div>
+          <div className="mb-2.5 flex items-center gap-1" role="group" aria-label="דירוג הפריט">
+            {[1, 2, 3, 4, 5].map((n) => (
+              <button
+                key={n}
+                type="button"
+                aria-label={`${n} כוכבים`}
+                aria-pressed={stars === n}
+                className="rounded-full p-0.5 transition hover:scale-125"
+                onClick={() => change(note, stars === n ? null : n)}
+              >
+                <Star size={24} strokeWidth={2} className={stars != null && n <= stars ? "fill-amber-400 text-amber-500" : "text-amber-300"} />
+              </button>
+            ))}
+            <span className="ms-2 text-xs text-amber-800/80">{stars ? ["", "לא בשבילי", "בסדר", "טוב", "אהבתי", "מעולה"][stars] : "כמה אהבתי?"}</span>
+          </div>
+          <textarea
+            className="block min-h-28 w-full resize-y rounded-xl border border-amber-200 bg-white/70 px-3 py-2 text-sm outline-none focus:border-amber-400 focus:bg-white"
+            placeholder="מה חשוב לזכור? שאלה לעצמי? משהו שהפתיע אותי?"
+            value={note}
+            maxLength={2000}
+            onChange={(e) => change(e.target.value, stars)}
+            autoFocus
+          />
+          <p className="mt-1.5 h-4 text-xs text-amber-800/80" role="status">
+            {status === "saving" ? "שומרים…" : status === "saved" ? "נשמר" : status === "error" ? "לא נשמר. ננסה שוב בשינוי הבא" : ""}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /* ---------- צפייה בפריט והגשה ---------- */
 
 function Viewer({
@@ -147,11 +269,13 @@ function Viewer({
   isTeacher,
   onClose,
   onSaved,
+  onNote,
 }: {
   item: ViewItem;
   isTeacher: boolean;
   onClose: () => void;
   onSaved: (sub: Submission | null) => void;
+  onNote: (note: string, stars: number | null) => void;
 }) {
   const type = typeOf(item);
   const { icon: Icon, color } = TYPE_META[type];
@@ -236,8 +360,8 @@ function Viewer({
   }
 
   return (
-    <div className="fixed inset-0 z-[100] flex flex-col bg-page" role="dialog" aria-label={item.title}>
-      <div className="flex items-center gap-3 border-b border-line bg-white px-4 py-2.5">
+    <div className="rz-pop fixed inset-0 z-[100] flex flex-col bg-page" role="dialog" aria-label={item.title}>
+      <div className="relative z-20 flex items-center gap-3 border-b border-line bg-white px-4 py-2.5">
         <button
           type="button"
           className="inline-flex shrink-0 items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-base font-bold text-white shadow-sm transition hover:brightness-125"
@@ -272,6 +396,7 @@ function Viewer({
             <ExternalLink size={16} strokeWidth={2} /> פתיחה בלשונית
           </a>
         )}
+        {!isTeacher && <StickyPad item={item} onNote={onNote} />}
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
@@ -593,6 +718,14 @@ export default function StudentGroup({ groupId }: { groupId: number }) {
     );
   }
 
+  function patchNote(lessonId: number, itemId: number, note: string, stars: number | null) {
+    setView((prev) =>
+      prev
+        ? { ...prev, lessons: prev.lessons.map((l) => (l.id === lessonId ? { ...l, items: l.items.map((i) => (i.id === itemId ? { ...i, note, stars } : i)) } : l)) }
+        : prev,
+    );
+  }
+
   // אופטימי: הסימון מופיע מיד, ונחזר אם השמירה נכשלה.
   function markSeen(lessonId: number, itemId: number, seen: boolean) {
     const set = (value: boolean) =>
@@ -686,7 +819,7 @@ export default function StudentGroup({ groupId }: { groupId: number }) {
                   const tc = topic?.color ?? "var(--blue)";
                   return (
                     // נושא מכווץ נראה כמו ערימת דפים: שתי שכבות מציצות מאחור, כדי לאותת שזה מכיל שיעורים ולא שיעור בודד.
-                    <li key={run.key} className="relative mx-1.5 mt-2 self-stretch">
+                    <li key={run.key} className="rz-pop relative mx-1.5 mt-2 self-stretch">
                       <span aria-hidden className="absolute inset-0 origin-bottom -rotate-[5deg] rounded-2xl bg-white/20 ring-1 ring-white/40" />
                       <span aria-hidden className="absolute inset-0 origin-bottom rotate-[4deg] rounded-2xl bg-white/25 ring-1 ring-white/40" />
                       <button
@@ -709,12 +842,13 @@ export default function StudentGroup({ groupId }: { groupId: number }) {
                     </li>
                   );
                 }
-                return run.lessons.map((l) => {
+                return run.lessons.map((l, idx) => {
                   const active = l.id === lesson?.id;
                   const tasks = l.items.filter((i) => i.isAssignment);
                   const left = tasks.filter((i) => !i.submission).length;
                   return (
-                  <li key={l.id}>
+                  // השיעורים מחליקים החוצה מהתיקייה: כל אחד יוצא ממקום הראשון, בהשהיה קטנה.
+                  <li key={l.id} className="rz-slide-out" style={{ "--i": idx, "--rz-from": `${idx * 9.5}rem` } as React.CSSProperties}>
                     <button
                       type="button"
                       onClick={(e) => {
@@ -767,7 +901,7 @@ export default function StudentGroup({ groupId }: { groupId: number }) {
         )}
 
         {lesson && (
-          <>
+          <div key={lesson.id} className="rz-rise flex flex-col gap-6">
             <div className="flex flex-wrap items-end gap-3">
               <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-2xl font-extrabold text-white tabular-nums" style={{ background: color }}>
                 {lesson.number}
@@ -804,6 +938,7 @@ export default function StudentGroup({ groupId }: { groupId: number }) {
                   // המורה בחרה פריט מובלט: הוא גדול וראשון. בלי בחירה, הראשון גדול כי הוא בדרך כלל לב השיעור.
                   <ItemCard
                     key={item.id}
+                    index={i}
                     item={item}
                     big={lesson.items.length > 1 && (item.featured || (i === 0 && lesson.items.length > 2 && !lesson.items.some((x) => x.featured)))}
                     onOpen={() => setOpenItem(item.id)}
@@ -843,7 +978,7 @@ export default function StudentGroup({ groupId }: { groupId: number }) {
                 </ul>
               </section>
             )}
-          </>
+          </div>
         )}
       </div>
 
@@ -854,6 +989,7 @@ export default function StudentGroup({ groupId }: { groupId: number }) {
           isTeacher={isTeacher}
           onClose={() => setOpenItem(null)}
           onSaved={(sub) => patchSubmission(lesson.id, viewing.id, sub)}
+          onNote={(note, stars) => patchNote(lesson.id, viewing.id, note, stars)}
         />
       )}
     </main>

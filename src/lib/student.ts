@@ -7,7 +7,8 @@ import { resolveEmbed } from "./embed";
 import { studentsEnabled } from "./admin";
 import { syncAutoReveal } from "./pace";
 
-const { students, memberships, submissions, itemSeen, groups, sequences, lessons, lessonItems, items, topics, lessonBoards, allowedDomains, teachers } = tables;
+const { students, memberships, submissions, itemSeen,
+  itemNotes, groups, sequences, lessons, lessonItems, items, topics, lessonBoards, allowedDomains, teachers } = tables;
 
 export const STUDENT_COOKIE = "rezef_student";
 export const STUDENT_STATE_COOKIE = "rezef_student_state";
@@ -282,6 +283,8 @@ export async function studentGroupView(groupId: number) {
   const submissionOf = new Map(mine.map((r) => [r.lessonItemId, r]));
   const seenRows = viewer.kind === "student" ? await db.select({ id: itemSeen.lessonItemId }).from(itemSeen).where(eq(itemSeen.membershipId, viewer.membershipId)) : [];
   const seenIds = new Set(seenRows.map((r) => r.id));
+  const noteRows = viewer.kind === "student" ? await db.select().from(itemNotes).where(eq(itemNotes.membershipId, viewer.membershipId)) : [];
+  const noteOf = new Map(noteRows.map((r) => [r.lessonItemId, r]));
 
   const links = new Map<number, string | null>();
   await Promise.all(
@@ -323,6 +326,8 @@ export async function studentGroupView(groupId: number) {
             instructions: r.li.isAssignment ? r.li.instructions : "",
             featured: r.li.featured,
             seen: seenIds.has(r.li.id),
+            note: noteOf.get(r.li.id)?.note ?? "",
+            stars: noteOf.get(r.li.id)?.stars ?? null,
             submission: submissionView(submissionOf.get(r.li.id)),
           })),
       })),
@@ -408,6 +413,21 @@ export async function setItemSeen(studentId: number, lessonItemId: number, seen:
   } else {
     await db.delete(itemSeen).where(and(eq(itemSeen.membershipId, row.membershipId), eq(itemSeen.lessonItemId, lessonItemId)));
   }
+}
+
+// פתק פרטי: הערה לעצמו ודירוג. פתק ריק וללא דירוג נמחק.
+export async function saveItemNote(studentId: number, lessonItemId: number, note: string, stars: number | null) {
+  const db = await getDb();
+  const row = await memberItem(studentId, lessonItemId);
+  const text = note.trim();
+  if (!text && stars == null) {
+    await db.delete(itemNotes).where(and(eq(itemNotes.membershipId, row.membershipId), eq(itemNotes.lessonItemId, lessonItemId)));
+    return;
+  }
+  await db
+    .insert(itemNotes)
+    .values({ membershipId: row.membershipId, lessonItemId, note: text, stars })
+    .onConflictDoUpdate({ target: [itemNotes.membershipId, itemNotes.lessonItemId], set: { note: text, stars, updatedAt: new Date() } });
 }
 
 // האם אפשר להציג את הפריט בתוך הדף של התלמיד. רק לפריט שהתלמיד רשאי לראות.

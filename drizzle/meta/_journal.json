@@ -176,6 +176,13 @@
       "when": 1797419406348,
       "tag": "0024_session_break",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797435502022,
+      "tag": "0025_item_notes",
+      "breakpoints": true
     }
   ]
 }

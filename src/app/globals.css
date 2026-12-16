@@ -249,3 +249,23 @@ html {
 [data-tip-wrap]:hover::after {
   transform: translate(0, 0);
 }
+
+/* אנימציות קלילות לממשק התלמיד. מושבתות למי שביקש פחות תנועה. */
+@keyframes rz-slide-out {
+  from { opacity: 0; transform: translateX(var(--rz-from, 0px)) scale(0.6); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes rz-rise {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes rz-pop {
+  from { opacity: 0; transform: scale(0.94); }
+  to { opacity: 1; transform: none; }
+}
+.rz-slide-out { animation: rz-slide-out 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; animation-delay: calc(var(--i, 0) * 55ms); }
+.rz-rise { animation: rz-rise 0.4s cubic-bezier(0.22, 1, 0.36, 1) both; animation-delay: calc(var(--i, 0) * 45ms); }
+.rz-pop { animation: rz-pop 0.25s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .rz-slide-out, .rz-rise, .rz-pop { animation: none; }
+}

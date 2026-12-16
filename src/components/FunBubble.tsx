@@ -34,7 +34,7 @@ export default function FunBubble({ afterMs = 45000 }: { afterMs?: number }) {
   return (
     <div className="pointer-events-none fixed bottom-14 start-4 z-40 flex flex-col items-start gap-2">
       {open && current && meta && (
-        <div className="pointer-events-auto w-72 max-w-[calc(100vw-2rem)] rounded-3xl border border-line bg-white p-4 shadow-xl" role="status">
+        <div className="rz-pop pointer-events-auto w-72 max-w-[calc(100vw-2rem)] rounded-3xl border border-line bg-white p-4 shadow-xl" role="status">
           <div className="mb-2 flex items-center gap-2">
             <span className={`flex h-8 w-8 items-center justify-center rounded-full ${meta.tone}`}>
               <meta.icon size={17} strokeWidth={2} />
