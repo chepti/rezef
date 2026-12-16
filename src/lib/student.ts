@@ -181,6 +181,20 @@ export async function joinGroup(studentId: number, code: string, nickname: strin
   return { groupId: group.id };
 }
 
+// בדיקה לפי קוד: שם הקבוצה, והאם התלמיד כבר חבר בה (כדי להיכנס ישר אליה מקישור).
+export async function peekGroup(studentId: number, code: string) {
+  const db = await getDb();
+  const joinCode = code.replace(/\s+/g, "").toUpperCase();
+  const [group] = await db.select().from(groups).where(eq(groups.joinCode, joinCode)).limit(1);
+  if (!group || group.archivedAt || group.deletedAt) throw new HttpError(404, "לא נמצאה קבוצה עם הקוד הזה");
+  const [member] = await db
+    .select()
+    .from(memberships)
+    .where(and(eq(memberships.studentId, studentId), eq(memberships.groupId, group.id)))
+    .limit(1);
+  return { groupId: group.id, name: group.name, member: Boolean(member) };
+}
+
 export async function renameSelf(studentId: number, groupId: number, nickname: string) {
   const db = await getDb();
   await db

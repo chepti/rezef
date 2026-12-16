@@ -2464,16 +2464,17 @@ export default function Board({ groupId }: { groupId: number }) {
           <button
             className="btn btn-ghost"
             data-tour="join-code"
-            data-tip="הקוד שהתלמידים יזינו כדי להצטרף"
+            data-tip="העתקת קישור לתלמידים. הקוד כבר בתוכו, אז אין צורך להזין אותו"
             data-tip-edge="left"
             onClick={() => {
-              navigator.clipboard?.writeText(group.joinCode);
+              navigator.clipboard?.writeText(`${window.location.origin}/s?code=${group.joinCode}`);
               setCopied(true);
               setTimeout(() => setCopied(false), 1500);
             }}
           >
             {copied ? <Check size={16} strokeWidth={2} /> : <Copy size={16} strokeWidth={2} />}
-            <span dir="ltr" className="font-mono tracking-widest">
+            {copied ? "הקישור הועתק" : "קישור לתלמידים"}
+            <span dir="ltr" className="font-mono text-xs tracking-widest text-muted">
               {group.joinCode}
             </span>
           </button>
@@ -2642,7 +2643,7 @@ export default function Board({ groupId }: { groupId: number }) {
             ? "בונים את הרצף: מוסיפים שיעור ראשון לנושא."
             : !data.lessons.some((l) => l.items.length > 0)
               ? "תולים פריטים בשיעור: גוררים מהמאגר שלמטה, או מדביקים קישור או תמונה בתוך השיעור."
-              : `פותחים שיעור לתלמידים (בתפריט ‘…’ של השיעור). התלמידים מצטרפים עם הקוד ${group.joinCode}.`
+              : `פותחים שיעור לתלמידים (בתפריט ‘…’ של השיעור). התלמידים מצטרפים מהקישור שמעתיקים בכפתור "קישור לתלמידים" (הקוד ${group.joinCode}).`
         }
         action={
           data.lessons.length === 0

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Bot, GraduationCap, LayoutGrid, LogIn, LogOut, Settings } from "lucide-react";
 
@@ -15,6 +16,8 @@ export default function HeaderAuth() {
   const [who, setWho] = useState<Who>({ kind: "loading" });
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement | null>(null);
+  const path = usePathname();
+  const onStudentPages = path === "/s" || path.startsWith("/s/");
 
   useEffect(() => {
     let stale = false;
@@ -60,6 +63,14 @@ export default function HeaderAuth() {
   }
 
   if (who.kind === "loading") return <span className="h-9 w-24" aria-hidden />;
+
+  // בעמודי התלמידים (קישור שהמורה שלחה) הכניסה של התלמיד היא העיקר בדף עצמו; למורים נשאר קישור שקט.
+  if (who.kind === "guest" && onStudentPages)
+    return (
+      <a href="/api/auth/start" className="btn btn-ghost !py-1.5" data-tip="מורים נכנסים עם החשבון שלהם בחומר פתוח" data-tip-pos="below">
+        <LogIn size={16} strokeWidth={2} /> כניסת מורים
+      </a>
+    );
 
   if (who.kind === "guest")
     return (

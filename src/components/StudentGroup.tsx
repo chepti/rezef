@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, CloudOff, ExternalLink, Eye, Frown, LifeBuoy, Meh, MessageSquareText, Pin, ShieldCheck, Smile, X, ClipboardList } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, CloudOff, ExternalLink, Eye, Frown, LifeBuoy, Meh, MessageSquareText, Pin, ShieldCheck, Smile, ClipboardList, PanelRightClose, PanelRightOpen, PenLine, Link2, Star } from "lucide-react";
 import { TYPE_META, typeOf } from "./content-types";
 import { RichText } from "./rich-text";
 import { useActivityTracker } from "./activity-tracker";
@@ -46,9 +46,9 @@ const lines = (text: string) =>
     .filter(Boolean);
 
 const RATINGS = [
-  { value: 1, label: "היה קל", icon: Smile },
-  { value: 2, label: "היה בסדר", icon: Meh },
-  { value: 3, label: "היה קשה", icon: Frown },
+  { value: 1, label: "היה קל", icon: Smile, on: "border-green-600 bg-green-600/10 text-green-700", off: "text-muted hover:border-green-600 hover:text-green-700" },
+  { value: 2, label: "היה בסדר", icon: Meh, on: "border-amber-500 bg-amber-400/15 text-amber-700", off: "text-muted hover:border-amber-500 hover:text-amber-700" },
+  { value: 3, label: "היה קשה", icon: Frown, on: "border-coral bg-coral/10 text-coral", off: "text-muted hover:border-coral hover:text-coral" },
 ] as const;
 
 /* ---------- טבעת התקדמות ---------- */
@@ -170,6 +170,8 @@ function Viewer({
   const [helpResolved, setHelpResolved] = useState(item.submission?.helpResolved ?? false);
   const [state, setState] = useState<"idle" | "busy" | "saved">("idle");
   const [error, setError] = useState("");
+  // הפאנל אפשר לקפל כדי לראות את התוכן בגדול, ואפשר להחזיר בלחיצה.
+  const [panelOpen, setPanelOpen] = useState(true);
 
   useEffect(() => {
     if (isImage || isHtml) return;
@@ -235,6 +237,15 @@ function Viewer({
   return (
     <div className="fixed inset-0 z-[100] flex flex-col bg-page" role="dialog" aria-label={item.title}>
       <div className="flex items-center gap-3 border-b border-line bg-white px-4 py-2.5">
+        <button
+          type="button"
+          className="inline-flex shrink-0 items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-base font-bold text-white shadow-sm transition hover:brightness-125"
+          onClick={onClose}
+          data-tip="חזרה לשיעור (Esc)"
+          data-tip-pos="below"
+        >
+          <ArrowRight size={18} strokeWidth={2} /> חזרה לשיעור
+        </button>
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white" style={{ background: color }}>
           <Icon size={18} strokeWidth={2} />
         </span>
@@ -260,13 +271,10 @@ function Viewer({
             <ExternalLink size={16} strokeWidth={2} /> פתיחה בלשונית
           </a>
         )}
-        <button type="button" className="btn btn-ghost" onClick={onClose}>
-          <X size={16} strokeWidth={2} /> סגירה
-        </button>
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <div className="relative min-h-[45vh] flex-1 bg-white">
+        <div className="relative order-1 min-h-[45vh] flex-1 bg-white lg:order-2">
           {isImage ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={item.url} alt={item.title} className="absolute inset-0 h-full w-full object-contain" />
@@ -306,34 +314,74 @@ function Viewer({
           )}
         </div>
 
-        {item.isAssignment && (
-          <aside className="flex w-full shrink-0 flex-col gap-3 overflow-y-auto border-t border-line bg-white p-5 lg:w-96 lg:border-s lg:border-t-0">
-            <h3 className="flex items-center gap-2 text-lg font-extrabold">
-              <Pin size={18} strokeWidth={2} className="text-orange" /> המטלה שלי
-            </h3>
+        {item.isAssignment && !panelOpen && (
+          <aside className="order-2 flex shrink-0 items-center justify-center border-t border-line bg-gradient-to-b from-orange/15 to-white p-2 lg:order-1 lg:w-16 lg:border-e lg:border-t-0 lg:py-4 lg:items-start">
+            <button
+              type="button"
+              className="flex items-center gap-2 rounded-full bg-orange px-4 py-2 text-sm font-bold text-white shadow-md transition hover:brightness-105 lg:flex-col lg:px-2.5 lg:py-4"
+              onClick={() => setPanelOpen(true)}
+              aria-label="פתיחת המטלה שלי"
+              data-tip="פתיחת המטלה וההגשה"
+              data-tip-pos="below"
+            >
+              <PanelRightOpen size={20} strokeWidth={2} />
+              <span className="lg:[writing-mode:vertical-rl]">המטלה שלי</span>
+              {item.submission && <Check size={16} strokeWidth={2} className="rounded-full bg-white/30 p-0.5" />}
+            </button>
+          </aside>
+        )}
+        {item.isAssignment && panelOpen && (
+          <aside className="order-2 flex w-full shrink-0 flex-col gap-3.5 overflow-y-auto border-t border-line bg-gradient-to-b from-orange/10 via-white to-blue-soft/70 p-5 lg:order-1 lg:w-96 lg:border-e lg:border-t-0">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-orange text-white shadow-sm">
+                <Pin size={20} strokeWidth={2} />
+              </span>
+              <h3 className="flex-1 text-xl font-extrabold">המטלה שלי</h3>
+              <button
+                type="button"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-white text-muted transition hover:border-orange hover:text-orange"
+                onClick={() => setPanelOpen(false)}
+                aria-label="קיפול הפאנל"
+                data-tip="קיפול הפאנל, כדי לראות את התוכן בגדול"
+                data-tip-pos="below"
+              >
+                <PanelRightClose size={18} strokeWidth={2} />
+              </button>
+            </div>
 
             {item.instructions?.trim() && (
-              <div className="rounded-2xl border border-orange/30 bg-orange/5 p-3">
-                <p className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-orange">
-                  <ClipboardList size={14} strokeWidth={2} /> מה לעשות
+              <div className="rounded-3xl border border-orange/30 bg-white p-4 shadow-sm">
+                <p className="mb-2 flex items-center gap-2 text-sm font-bold text-orange">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-orange/15">
+                    <ClipboardList size={15} strokeWidth={2} />
+                  </span>
+                  מה לעשות
                 </p>
                 <RichText text={item.instructions} />
               </div>
             )}
 
             {item.submission?.feedback && (
-              <div className="rounded-2xl bg-blue-soft p-3">
-                <p className="mb-1 flex items-center gap-1.5 text-xs font-bold text-blue-dark">
-                  <MessageSquareText size={14} strokeWidth={2} /> משוב מהמורה
+              <div className="rounded-3xl border border-blue/30 bg-white p-4 shadow-sm">
+                <p className="mb-2 flex items-center gap-2 text-sm font-bold text-blue-dark">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-soft">
+                    <MessageSquareText size={15} strokeWidth={2} />
+                  </span>
+                  משוב מהמורה
                 </p>
                 <p className="whitespace-pre-wrap text-sm">{item.submission.feedback}</p>
               </div>
             )}
 
-            <label className="flex flex-col gap-1 text-sm">
-              <span className="font-medium">התשובה שלי</span>
+            <label className="flex flex-col gap-1.5 rounded-3xl border border-line bg-white p-4 text-sm shadow-sm">
+              <span className="flex items-center gap-2 font-bold">
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-soft text-blue-dark">
+                  <PenLine size={15} strokeWidth={2} />
+                </span>
+                התשובה שלי
+              </span>
               <textarea
-                className="block min-h-32 w-full resize-y rounded-2xl border border-line bg-page/60 px-3 py-2 outline-none focus:border-blue"
+                className="block min-h-32 w-full resize-y rounded-2xl border border-line bg-page/60 px-3 py-2 outline-none transition focus:border-blue focus:bg-white"
                 value={answer}
                 onChange={(e) => setAnswer(e.target.value)}
                 maxLength={4000}
@@ -341,28 +389,36 @@ function Viewer({
                 disabled={isTeacher}
               />
             </label>
-            <label className="flex flex-col gap-1 text-sm">
-              <span className="font-medium" data-tip="למשל קישור למסמך, למצגת או לתוצר שהכנתם">
+            <label className="flex flex-col gap-1.5 rounded-3xl border border-line bg-white p-4 text-sm shadow-sm">
+              <span className="flex items-center gap-2 font-bold" data-tip="למשל קישור למסמך, למצגת או לתוצר שהכנתם">
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-green-600/15 text-green-700">
+                  <Link2 size={15} strokeWidth={2} />
+                </span>
                 קישור לעבודה שלי
               </span>
               <input className="field" dir="ltr" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://" maxLength={500} disabled={isTeacher} />
             </label>
 
-            <div className="flex flex-col gap-1.5 text-sm">
-              <span className="font-medium">איך היה לי?</span>
-              <div className="flex gap-1.5" role="group" aria-label="איך היה לי">
+            <div className="flex flex-col gap-2 rounded-3xl border border-line bg-white p-4 text-sm shadow-sm">
+              <span className="flex items-center gap-2 font-bold">
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-amber-400/20 text-amber-600">
+                  <Star size={15} strokeWidth={2} />
+                </span>
+                איך היה לי?
+              </span>
+              <div className="flex gap-2" role="group" aria-label="איך היה לי">
                 {RATINGS.map((r) => (
                   <button
                     key={r.value}
                     type="button"
-                    className={`flex flex-1 flex-col items-center gap-1 rounded-2xl border px-2 py-2 text-xs transition ${
-                      rating === r.value ? "border-blue bg-blue-soft text-blue-dark" : "border-line text-muted hover:border-blue"
+                    className={`flex flex-1 flex-col items-center gap-1 rounded-2xl border-2 px-2 py-2.5 text-xs font-medium transition ${
+                      rating === r.value ? `${r.on} shadow-sm` : `border-line bg-white ${r.off}`
                     }`}
                     aria-pressed={rating === r.value}
                     disabled={isTeacher}
                     onClick={() => setRating(rating === r.value ? null : r.value)}
                   >
-                    <r.icon size={22} strokeWidth={2} />
+                    <r.icon size={26} strokeWidth={2} />
                     {r.label}
                   </button>
                 ))}
@@ -371,14 +427,14 @@ function Viewer({
 
             <button
               type="button"
-              className={`inline-flex items-center justify-center gap-2 rounded-full border px-4 py-2 text-sm transition ${
-                needsHelp ? "border-coral bg-coral/10 text-coral" : "border-line text-muted hover:border-coral"
+              className={`inline-flex items-center justify-center gap-2 rounded-full border-2 px-4 py-2.5 text-sm font-medium transition ${
+                needsHelp ? "border-coral bg-coral/10 text-coral" : "border-line bg-white text-muted hover:border-coral hover:text-coral"
               }`}
               aria-pressed={needsHelp}
               disabled={isTeacher}
               onClick={() => setNeedsHelp((v) => !v)}
             >
-              <LifeBuoy size={16} strokeWidth={2} />
+              <LifeBuoy size={17} strokeWidth={2} />
               {needsHelp ? "ביקשתי עזרה מהמורה" : "אני צריך/ה עזרה"}
             </button>
 
@@ -416,7 +472,7 @@ function Viewer({
               <p className="text-xs text-muted">תצוגה מקדימה: כך נראה טופס ההגשה לתלמידים.</p>
             ) : (
               <div className="flex items-center gap-2">
-                <button type="button" className="btn btn-primary" disabled={state === "busy"} onClick={() => send(false)}>
+                <button type="button" className="btn btn-primary !bg-green-600 !px-6 !py-2.5 text-base shadow-md hover:!bg-green-700" disabled={state === "busy"} onClick={() => send(false)}>
                   <Check size={16} strokeWidth={2} />
                   {state === "busy" ? "שומרים…" : item.submission ? "עדכון ההגשה" : "הגשה"}
                 </button>

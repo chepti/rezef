@@ -41,7 +41,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               <Link href="/help" className="btn btn-ghost !py-1.5" data-tip-pos="below" data-tip="מדריך, שאלות נפוצות וסיור מודרך" aria-label="עזרה">
                 <CircleHelp size={18} strokeWidth={2} /> עזרה
               </Link>
-              <HeaderAuth />
+              <Suspense fallback={<span className="h-9 w-24" aria-hidden />}>
+                <HeaderAuth />
+              </Suspense>
             </div>
           </div>
         </header>

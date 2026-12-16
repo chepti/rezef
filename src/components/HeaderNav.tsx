@@ -12,6 +12,8 @@ const ITEMS = [
 
 export default function HeaderNav() {
   const path = usePathname();
+  // בעמודי התלמידים אין ניווט של מורים (פריסות, הכיתות שלי).
+  if (path === "/s" || path.startsWith("/s/")) return null;
   return (
     <nav aria-label="ניווט ראשי" className="flex items-center gap-1.5">
       {[...ITEMS].reverse().map(({ href, label, icon: Icon, active }) => (

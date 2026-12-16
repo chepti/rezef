@@ -25,6 +25,9 @@ export default function StudentHome({ error }: { error: string }) {
   const [busy, setBusy] = useState(false);
   const [joinError, setJoinError] = useState("");
   const [notice, setNotice] = useState("");
+  // קוד שהגיע בקישור מהמורה (/s?code=...). נשמר גם לאורך הכניסה עם Google, שמחזירה לדף בלי הפרמטר.
+  const [linkCode, setLinkCode] = useState("");
+  const [groupName, setGroupName] = useState("");
 
   const load = useCallback(() => {
     fetch("/api/student/me")
@@ -34,6 +37,14 @@ export default function StudentHome({ error }: { error: string }) {
   }, []);
 
   useEffect(() => {
+    const fromUrl = new URLSearchParams(window.location.search).get("code")?.replace(/\s+/g, "").toUpperCase() ?? "";
+    const saved = fromUrl || sessionStorage.getItem("rezef.joinCode") || "";
+    if (saved) {
+      sessionStorage.setItem("rezef.joinCode", saved);
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setLinkCode(saved);
+      setCode(saved);
+    }
     load();
     // הודעה מהמנהלת (למשל תחזוקה), אם יש.
     fetch("/api/public-settings")
@@ -41,6 +52,21 @@ export default function StudentHome({ error }: { error: string }) {
       .then((d: { studentNotice?: string } | null) => d?.studentNotice && setNotice(d.studentNotice))
       .catch(() => {});
   }, [load]);
+
+  // מחוברים וקיבלנו קוד בקישור: אם כבר חברים בקבוצה נכנסים אליה ישר, ואחרת מציגים את שמה בטופס.
+  useEffect(() => {
+    if (!me?.signedIn || !linkCode) return;
+    fetch(`/api/student/join?code=${encodeURIComponent(linkCode)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { groupId: number; name: string; member: boolean } | null) => {
+        if (!d) return;
+        if (d.member) {
+          sessionStorage.removeItem("rezef.joinCode");
+          window.location.replace(`/s/g/${d.groupId}`);
+        } else setGroupName(d.name);
+      })
+      .catch(() => {});
+  }, [me?.signedIn, linkCode]);
 
   async function join(e: React.FormEvent) {
     e.preventDefault();
@@ -54,6 +80,7 @@ export default function StudentHome({ error }: { error: string }) {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? "ההצטרפות נכשלה");
+      sessionStorage.removeItem("rezef.joinCode");
       window.location.href = `/s/g/${data.groupId}`;
     } catch (err) {
       setJoinError(err instanceof Error ? err.message : "ההצטרפות נכשלה");
@@ -78,7 +105,9 @@ export default function StudentHome({ error }: { error: string }) {
             {notice}
           </p>
         )}
-        <p className="text-muted">נכנסים עם חשבון Google של בית הספר, ומצטרפים לקבוצה עם הקוד שקיבלתם מהמורה.</p>
+        <p className="text-muted">
+          {linkCode ? "נכנסים עם חשבון Google של בית הספר, והקוד של הקבוצה כבר מוכן." : "נכנסים עם חשבון Google של בית הספר, ומצטרפים לקבוצה עם הקוד שקיבלתם מהמורה."}
+        </p>
         {error && ERRORS[error] && (
           <p className="rounded-2xl bg-coral/10 px-4 py-3 text-sm text-coral" role="alert">
             {ERRORS[error]}
@@ -140,13 +169,14 @@ export default function StudentHome({ error }: { error: string }) {
       )}
 
       <form onSubmit={join} className="flex flex-col gap-3 rounded-3xl border border-line bg-white p-5">
-        <h2 className="text-lg font-bold">הצטרפות לקבוצה</h2>
+        <h2 className="text-lg font-bold">{groupName ? `הצטרפות לקבוצה: ${groupName}` : "הצטרפות לקבוצה"}</h2>
         <div className="flex flex-col gap-3 sm:flex-row">
           <label className="flex flex-1 flex-col gap-1 text-sm">
             <span className="text-muted">קוד הקבוצה</span>
             <input
               className="field font-mono tracking-widest uppercase"
               dir="ltr"
+              autoFocus={!linkCode}
               value={code}
               onChange={(e) => setCode(e.target.value)}
               maxLength={12}
@@ -158,7 +188,7 @@ export default function StudentHome({ error }: { error: string }) {
             <span className="text-muted" data-tip="כינוי, ולא השם המלא. המורה רואה אותו ויכולה לשנות אותו">
               כינוי
             </span>
-            <input className="field" value={nickname} onChange={(e) => setNickname(e.target.value)} minLength={2} maxLength={24} required autoComplete="off" />
+            <input className="field" value={nickname} onChange={(e) => setNickname(e.target.value)} minLength={2} maxLength={24} required autoComplete="off" autoFocus={Boolean(linkCode)} />
           </label>
         </div>
         {joinError && (

@@ -15,10 +15,12 @@ import {
   ClipboardCheck,
   EllipsisVertical,
   FolderPlus,
+  GraduationCap,
   KeyRound,
   Layers,
   LifeBuoy,
   LockOpen,
+  LogIn,
   Plus,
   Settings,
   Trash2,
@@ -344,6 +346,14 @@ export default function Dashboard() {
       .catch(() => null);
     const res = await fetch("/api/groups");
     if (res.status === 401) {
+      // תלמיד מחובר שפתח את כתובת הרצף: מעבירים אותו לקבוצות שלו, לא למסך כניסה של מורים.
+      const stu = await fetch("/api/student/me")
+        .then((r) => (r.ok ? (r.json() as Promise<{ signedIn: boolean }>) : null))
+        .catch(() => null);
+      if (stu?.signedIn) {
+        window.location.replace("/s");
+        return;
+      }
       setLoggedOut(true);
       setGroups([]);
       return;
@@ -456,10 +466,15 @@ export default function Dashboard() {
     return (
       <div className="mx-auto max-w-md px-5 py-20 text-center">
         <h1 className="text-3xl font-extrabold mb-3">הרצף של חומר פתוח</h1>
-        <p className="text-muted mb-8">נכנסים עם החשבון שלכם בחומר פתוח.</p>
-        <a href="/api/auth/start" className="btn btn-primary">
-          כניסה עם חומר פתוח
-        </a>
+        <p className="text-muted mb-8">מי נכנס?</p>
+        <div className="flex flex-col gap-3">
+          <a href="/s" className="btn btn-primary justify-center !py-3 text-lg">
+            <GraduationCap size={20} strokeWidth={2} /> אני תלמיד/ה
+          </a>
+          <a href="/api/auth/start" className="btn btn-ghost justify-center !py-3 text-lg">
+            <LogIn size={20} strokeWidth={2} /> אני מורה: כניסה עם חומר פתוח
+          </a>
+        </div>
         {failed && (
           <p className="text-coral mt-6">
             {typeof window !== "undefined" && new URLSearchParams(window.location.search).get("login_error") === "blocked"
