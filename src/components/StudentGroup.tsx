@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, CloudOff, ExternalLink, Eye, Frown, LifeBuoy, Meh, MessageSquareText, Pin, ShieldCheck, Smile, ClipboardList, PanelRightClose, PanelRightOpen, PenLine, Link2, Star } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, CloudOff, ExternalLink, Eye, Frown, LifeBuoy, Meh, MessageSquareText, Pin, ShieldCheck, Smile, ClipboardList, Layers, PanelRightClose, PanelRightOpen, PenLine, Link2, Star } from "lucide-react";
 import { TYPE_META, typeOf } from "./content-types";
 import { RichText } from "./rich-text";
 import { useActivityTracker } from "./activity-tracker";
+import FunBubble from "./FunBubble";
 
 type Submission = { answer: string; link: string | null; rating: number | null; needsHelp: boolean; helpNote?: string; helpResolved?: boolean; feedback: string; updatedAt: string };
 type ViewItem = {
@@ -606,6 +607,7 @@ export default function StudentGroup({ groupId }: { groupId: number }) {
 
   return (
     <main className="pb-12">
+      {!isTeacher && !viewing && <FunBubble afterMs={90000} />}
       {isTeacher && (
         <p className="flex items-center gap-2 bg-blue-soft px-5 py-2 text-sm text-blue-dark" role="status">
           <Eye size={16} strokeWidth={2} />
@@ -672,7 +674,7 @@ export default function StudentGroup({ groupId }: { groupId: number }) {
                 </button>
               </span>
             )}
-            <div ref={strip} onScroll={measure} className="overflow-x-auto no-scrollbar">
+            <div ref={strip} onScroll={measure} className="overflow-x-auto pt-4 no-scrollbar">
             <ol className="flex w-max items-stretch gap-2">
               {topicRuns.map((run) => {
                 const topic = topicOf(run.topicId);
@@ -681,25 +683,28 @@ export default function StudentGroup({ groupId }: { groupId: number }) {
                   const tasksLeft = run.lessons.reduce((n, l) => n + l.items.filter((i) => i.isAssignment && !i.submission).length, 0);
                   // בפתיחת נושא מוצג השיעור שנפתח בו אחרון.
                   const newest = [...run.lessons].sort((a, b) => (b.openedAt ?? "").localeCompare(a.openedAt ?? ""))[0];
+                  const tc = topic?.color ?? "var(--blue)";
                   return (
-                    <li key={run.key}>
+                    // נושא מכווץ נראה כמו ערימת דפים: שתי שכבות מציצות מאחור, כדי לאותת שזה מכיל שיעורים ולא שיעור בודד.
+                    <li key={run.key} className="relative mt-3 self-stretch">
+                      <span aria-hidden className="absolute inset-x-5 -top-3 h-4 rounded-t-xl bg-white/30 ring-1 ring-white/30" />
+                      <span aria-hidden className="absolute inset-x-2.5 -top-1.5 h-4 rounded-t-xl bg-white/45 ring-1 ring-white/40" />
                       <button
                         type="button"
                         onClick={(e) => {
                           setSelected(newest.id);
                           e.currentTarget.scrollIntoView({ behavior: "smooth", inline: "nearest", block: "nearest" });
                         }}
-                        data-tip={`${topic?.name ?? "בלי נושא"}: ${run.lessons.length === 1 ? "שיעור אחד" : `${run.lessons.length} שיעורים`}. לחצו לפתיחה`}
-                        className="flex h-full w-32 flex-col gap-1 rounded-2xl bg-white/15 px-3 py-2.5 text-start transition hover:bg-white/25"
+                        data-tip={`${topic?.name ?? "בלי נושא"}: לחצו לפתיחת הנושא`}
+                        className="relative flex h-full w-32 flex-col gap-1.5 rounded-2xl bg-white/30 px-3 py-2.5 text-start ring-1 ring-white/40 transition hover:bg-white/45"
                       >
                         <span className="flex items-center gap-2">
-                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums text-white ring-2 ring-white/70" style={{ background: topic?.color ?? "var(--blue)" }}>
-                            {run.lessons.length}
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-white ring-2 ring-white/70" style={{ background: tc }}>
+                            <Layers size={15} strokeWidth={2} />
                           </span>
                           {tasksLeft > 0 && <span className="ms-auto rounded-full bg-white/25 px-2 py-0.5 text-[0.65rem] font-medium">{tasksLeft} להגשה</span>}
                         </span>
-                        <span className="line-clamp-2 text-sm font-bold leading-snug">{topic?.name ?? "בלי נושא"}</span>
-                        <span className="text-[0.7rem] opacity-80">{run.lessons.length === 1 ? "שיעור אחד" : `${run.lessons.length} שיעורים`}</span>
+                        <span className="line-clamp-3 text-sm font-bold leading-snug">{topic?.name ?? "בלי נושא"}</span>
                       </button>
                     </li>
                   );

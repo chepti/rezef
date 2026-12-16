@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, GraduationCap, KeyRound, LogIn, LogOut, ShieldCheck, Users } from "lucide-react";
 import DoodleField from "./DoodleField";
+import FunBubble from "./FunBubble";
 
 // רקע קשקושים שמגיב לעכבר מאחורי תוכן הדף.
 function Stage({ children }: { children: React.ReactNode }) {
@@ -10,6 +11,7 @@ function Stage({ children }: { children: React.ReactNode }) {
     <div className="relative min-h-[calc(100vh-7rem)] overflow-hidden">
       <DoodleField />
       {children}
+      <FunBubble />
     </div>
   );
 }
