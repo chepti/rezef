@@ -686,9 +686,9 @@ export default function StudentGroup({ groupId }: { groupId: number }) {
                   const tc = topic?.color ?? "var(--blue)";
                   return (
                     // נושא מכווץ נראה כמו ערימת דפים: שתי שכבות מציצות מאחור, כדי לאותת שזה מכיל שיעורים ולא שיעור בודד.
-                    <li key={run.key} className="relative mt-3 self-stretch">
-                      <span aria-hidden className="absolute inset-x-5 -top-3 h-4 rounded-t-xl bg-white/30 ring-1 ring-white/30" />
-                      <span aria-hidden className="absolute inset-x-2.5 -top-1.5 h-4 rounded-t-xl bg-white/45 ring-1 ring-white/40" />
+                    <li key={run.key} className="relative mx-1.5 mt-2 self-stretch">
+                      <span aria-hidden className="absolute inset-0 origin-bottom -rotate-[5deg] rounded-2xl bg-white/20 ring-1 ring-white/40" />
+                      <span aria-hidden className="absolute inset-0 origin-bottom rotate-[4deg] rounded-2xl bg-white/25 ring-1 ring-white/40" />
                       <button
                         type="button"
                         onClick={(e) => {
@@ -696,7 +696,7 @@ export default function StudentGroup({ groupId }: { groupId: number }) {
                           e.currentTarget.scrollIntoView({ behavior: "smooth", inline: "nearest", block: "nearest" });
                         }}
                         data-tip={`${topic?.name ?? "בלי נושא"}: לחצו לפתיחת הנושא`}
-                        className="relative flex h-full w-32 flex-col gap-1.5 rounded-2xl bg-white/30 px-3 py-2.5 text-start ring-1 ring-white/40 transition hover:bg-white/45"
+                        className="relative flex h-full w-32 flex-col gap-1.5 rounded-2xl bg-white/40 px-3 py-2.5 text-start shadow-sm ring-1 ring-white/50 transition hover:bg-white/55"
                       >
                         <span className="flex items-center gap-2">
                           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-white ring-2 ring-white/70" style={{ background: tc }}>
