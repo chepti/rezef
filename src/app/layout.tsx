@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
-import { CircleHelp, MessageSquare } from "lucide-react";
+import { MessageSquare } from "lucide-react";
 import { Rubik } from "next/font/google";
+import HelpLink from "@/components/HelpLink";
 import HeaderAuth from "@/components/HeaderAuth";
 import { DialogProvider } from "@/components/dialog";
 import HeaderNav from "@/components/HeaderNav";
@@ -38,9 +39,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               <HeaderNav />
             </Suspense>
             <div className="ms-auto flex items-center gap-3">
-              <Link href="/help" className="btn btn-ghost !py-1.5" data-tip-pos="below" data-tip="מדריך, שאלות נפוצות וסיור מודרך" aria-label="עזרה">
-                <CircleHelp size={18} strokeWidth={2} /> עזרה
-              </Link>
+              <Suspense fallback={null}>
+                <HelpLink />
+              </Suspense>
               <Suspense fallback={<span className="h-9 w-24" aria-hidden />}>
                 <HeaderAuth />
               </Suspense>

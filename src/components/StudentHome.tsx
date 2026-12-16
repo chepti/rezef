@@ -1,7 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, LogIn, LogOut, Users } from "lucide-react";
+import { ArrowLeft, GraduationCap, KeyRound, LogIn, LogOut, ShieldCheck, Users } from "lucide-react";
+import DoodleField from "./DoodleField";
+
+// רקע קשקושים שמגיב לעכבר מאחורי תוכן הדף.
+function Stage({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="relative min-h-[calc(100vh-7rem)] overflow-hidden">
+      <DoodleField />
+      {children}
+    </div>
+  );
+}
 
 type Me = {
   signedIn: boolean;
@@ -94,40 +105,61 @@ export default function StudentHome({ error }: { error: string }) {
   }
 
   if (loadError) return <p className="p-10 text-coral">{loadError}</p>;
-  if (!me) return <p className="p-10 text-muted">טוענים…</p>;
+  if (!me)
+    return (
+      <Stage>
+        <p className="relative p-10 text-muted">טוענים…</p>
+      </Stage>
+    );
 
   if (!me.signedIn)
     return (
-      <main className="mx-auto flex max-w-md flex-col gap-4 px-5 py-14 text-center">
-        <h1 className="text-3xl font-extrabold">כניסת תלמידים</h1>
-        {notice && (
-          <p className="rounded-2xl bg-blue-soft px-4 py-3 text-sm text-blue-dark" role="status">
-            {notice}
-          </p>
-        )}
-        <p className="text-muted">
-          {linkCode ? "נכנסים עם חשבון Google של בית הספר, והקוד של הקבוצה כבר מוכן." : "נכנסים עם חשבון Google של בית הספר, ומצטרפים לקבוצה עם הקוד שקיבלתם מהמורה."}
-        </p>
-        {error && ERRORS[error] && (
-          <p className="rounded-2xl bg-coral/10 px-4 py-3 text-sm text-coral" role="alert">
-            {ERRORS[error]}
-          </p>
-        )}
-        <a className="btn btn-primary justify-center !py-3 text-lg" href="/api/student/auth/start">
-          <LogIn size={20} strokeWidth={2} /> כניסה עם Google של בית הספר
-        </a>
-        {!me.googleReady && <p className="text-xs text-muted">הכניסה לתלמידים עדיין לא הופעלה במערכת.</p>}
-        {me.devLogin && (
-          <a className="btn btn-ghost justify-center" href="/api/student/auth/dev">
-            כניסת תלמיד לדוגמה (פיתוח מקומי)
-          </a>
-        )}
-        <p className="text-xs text-muted">אנחנו לא שומרים את השם או את כתובת המייל שלכם. בקבוצה תופיעו בכינוי שתבחרו.</p>
-      </main>
+      <Stage>
+        <main className="relative mx-auto flex max-w-md flex-col gap-5 px-5 py-12 text-center">
+          <div className="flex flex-col items-center gap-4 rounded-[2rem] border border-line bg-white/95 p-7 shadow-lg backdrop-blur-sm">
+            <span className="flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-blue to-blue-dark text-white shadow-md">
+              <GraduationCap size={32} strokeWidth={2} />
+            </span>
+            <h1 className="text-3xl font-extrabold">כניסת תלמידים</h1>
+            {notice && (
+              <p className="rounded-2xl bg-blue-soft px-4 py-3 text-sm text-blue-dark" role="status">
+                {notice}
+              </p>
+            )}
+            <p className="text-muted">
+              {linkCode ? "נכנסים עם חשבון Google של בית הספר, והקוד של הקבוצה כבר מוכן." : "נכנסים עם חשבון Google של בית הספר, ומצטרפים לקבוצה עם הקוד שקיבלתם מהמורה."}
+            </p>
+            {linkCode && (
+              <p className="inline-flex items-center gap-2 rounded-full bg-orange/15 px-4 py-1.5 text-sm font-bold text-orange">
+                <KeyRound size={16} strokeWidth={2} /> קוד הקבוצה מוכן
+              </p>
+            )}
+            {error && ERRORS[error] && (
+              <p className="rounded-2xl bg-coral/10 px-4 py-3 text-sm text-coral" role="alert">
+                {ERRORS[error]}
+              </p>
+            )}
+            <a className="btn btn-primary w-full justify-center !py-3.5 text-lg shadow-md" href="/api/student/auth/start">
+              <LogIn size={20} strokeWidth={2} /> כניסה עם Google של בית הספר
+            </a>
+            {!me.googleReady && <p className="text-xs text-muted">הכניסה לתלמידים עדיין לא הופעלה במערכת.</p>}
+            {me.devLogin && (
+              <a className="btn btn-ghost justify-center" href="/api/student/auth/dev">
+                כניסת תלמיד לדוגמה (פיתוח מקומי)
+              </a>
+            )}
+            <p className="flex items-center justify-center gap-1.5 text-xs text-muted">
+              <ShieldCheck size={14} strokeWidth={2} className="shrink-0 text-green-700" />
+              אנחנו לא שומרים את השם או את כתובת המייל שלכם. בקבוצה תופיעו בכינוי שתבחרו.
+            </p>
+          </div>
+        </main>
+      </Stage>
     );
 
   return (
-    <main className="mx-auto flex max-w-2xl flex-col gap-6 px-5 py-10">
+    <Stage>
+    <main className="relative mx-auto flex max-w-2xl flex-col gap-6 px-5 py-10">
       {notice && (
         <p className="rounded-2xl bg-blue-soft px-4 py-3 text-sm text-blue-dark" role="status">
           {notice}
@@ -146,7 +178,7 @@ export default function StudentHome({ error }: { error: string }) {
             <li key={g.id}>
               <a
                 href={`/s/g/${g.id}`}
-                className="flex items-center gap-3 rounded-3xl border border-line bg-white p-4 transition hover:border-blue hover:shadow-sm"
+                className="flex items-center gap-3 rounded-3xl border border-line bg-white/95 p-4 transition hover:border-blue hover:shadow-sm"
               >
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-blue-soft text-blue-dark">
                   <Users size={20} strokeWidth={2} />
@@ -201,5 +233,6 @@ export default function StudentHome({ error }: { error: string }) {
         </button>
       </form>
     </main>
+    </Stage>
   );
 }
