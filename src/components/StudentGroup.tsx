@@ -880,7 +880,18 @@ export default function StudentGroup({ groupId }: { groupId: number }) {
                     </li>
                   );
                 }
-                return run.lessons.map((l) => {
+                const tcA = topic?.color ?? "var(--blue)";
+                return (
+                  // הנושא הפתוח: מלבן כותרת צר מעל, ומתחתיו כרטיסי השיעורים הנמוכים יותר מהתיקיות.
+                  <li key={`g:${run.key}`} className="flex flex-col gap-1.5 self-end">
+                    <div data-flip={`f:${run.key}`} data-run={run.key} className="flex w-0 min-w-full items-center gap-2 rounded-xl bg-white/30 px-3 py-1.5 ring-1 ring-white/50" title={topic?.name ?? "בלי נושא"}>
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-white ring-2 ring-white/70" style={{ background: tcA }}>
+                        <Layers size={14} strokeWidth={2} />
+                      </span>
+                      <span className="truncate text-sm font-extrabold">{topic?.name ?? "בלי נושא"}</span>
+                    </div>
+                    <ol className="flex items-stretch gap-2">
+                {run.lessons.map((l) => {
                   const active = l.id === lesson?.id;
                   const tasks = l.items.filter((i) => i.isAssignment);
                   const left = tasks.filter((i) => !i.submission).length;
@@ -895,7 +906,7 @@ export default function StudentGroup({ groupId }: { groupId: number }) {
                         e.currentTarget.scrollIntoView({ behavior: "smooth", inline: "nearest", block: "nearest" });
                       }}
                       aria-current={active}
-                      className={`flex h-full w-36 flex-col gap-1 rounded-2xl px-3 py-2.5 text-start transition ${
+                      className={`flex h-full w-36 flex-col gap-1 rounded-xl px-3 py-2 text-start transition ${
                         active ? "bg-white text-ink shadow-lg" : "bg-white/15 hover:bg-white/25"
                       }`}
                     >
@@ -913,11 +924,13 @@ export default function StudentGroup({ groupId }: { groupId: number }) {
                         )}
                       </span>
                       <span className="line-clamp-2 text-sm font-bold leading-snug">{l.title}</span>
-                      <span className={`truncate text-[0.7rem] ${active ? "text-muted" : "opacity-80"}`}>{topic?.name}</span>
                     </button>
                   </li>
                 );
-                });
+                })}
+                    </ol>
+                  </li>
+                );
               })}
             </ol>
             </div>
