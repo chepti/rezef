@@ -132,6 +132,7 @@ const itemFields = {
   note: z.string().max(2000).optional(),
   assignment: z.boolean().optional(),
   featured: z.boolean().optional(),
+  session_break: z.boolean().optional(),
 };
 
 const opSchema = z.discriminatedUnion("op", [
@@ -185,7 +186,7 @@ export const envelopeSchema = z.object({
 });
 
 // הגדרת שדות הפריט שחלים על פריטים חדשים שנוצרו (קישורים או תמונה).
-async function applyItemFields(teacherId: number, created: Array<{ id: number; itemId: number }>, f: Partial<Record<"type" | "phase" | "duration" | "level" | "note" | "assignment" | "featured", unknown>>) {
+async function applyItemFields(teacherId: number, created: Array<{ id: number; itemId: number }>, f: Partial<Record<"type" | "phase" | "duration" | "level" | "note" | "assignment" | "featured" | "session_break", unknown>>) {
   for (const c of created) {
     if (f.type !== undefined) await updateItem(c.itemId, teacherId, { contentType: f.type as string });
     const patch: Parameters<typeof updateLessonItem>[2] = {};
@@ -195,6 +196,7 @@ async function applyItemFields(teacherId: number, created: Array<{ id: number; i
     if (f.note !== undefined) patch.note = f.note as string;
     if (f.assignment !== undefined) patch.isAssignment = f.assignment as boolean;
     if (f.featured !== undefined) patch.featured = f.featured as boolean;
+    if (f.session_break !== undefined) patch.sessionBreak = f.session_break as boolean;
     if (Object.keys(patch).length) await updateLessonItem(c.id, teacherId, patch);
   }
 }
@@ -299,6 +301,7 @@ async function run(ws: Workspace, op: AgentOp): Promise<Record<string, unknown>>
       if (op.note !== undefined) patch.note = op.note;
       if (op.assignment !== undefined) patch.isAssignment = op.assignment;
       if (op.featured !== undefined) patch.featured = op.featured;
+      if (op.session_break !== undefined) patch.sessionBreak = op.session_break;
       if (Object.keys(patch).length) await updateLessonItem(li.id, tid, patch);
       ws.dirty();
       return { item_id: li.id };
@@ -419,6 +422,7 @@ export async function compactState(teacherId: number, groupId: number) {
             phase: li.phase ?? undefined,
             duration: li.duration ?? undefined,
             assignment: li.isAssignment ? true : undefined,
+            session_break: li.sessionBreak ? true : undefined,
             note: clip(li.note, 80),
           })),
         })),
