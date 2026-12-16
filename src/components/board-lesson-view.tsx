@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useDroppable } from "@dnd-kit/core";
 import { rectSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Check, ChevronDown, Copy, ExternalLink, FileText, Info, Library, Lightbulb, Minimize, Minus, MoreHorizontal, MonitorPlay, Pin, Plus, Timer, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, Copy, ExternalLink, FileText, Info, Library, Lightbulb, Minimize, Minus, MoreHorizontal, MonitorPlay, Pin, Plus, Scissors, Timer, Trash2, X } from "lucide-react";
 import { Menu, MenuDivider, MenuItem, PickPill } from "./ui-menu";
 import { minutesOf } from "@/lib/duration";
 
@@ -15,11 +15,45 @@ type ViewItem = {
   note: string;
   isAssignment: boolean;
   duration: string | null;
+  sessionBreak?: boolean;
   item: { title: string; url: string; imageUrl: string | null; kind: string; contentType: string | null; meta?: unknown };
 };
 export type ViewLesson = { id: number; title: string; items: ViewItem[] };
 type TypeOpt = { name: string; icon: React.ComponentType<{ size?: number; strokeWidth?: number }>; color?: string };
-type Patch = Partial<Pick<ViewItem, "phase" | "note" | "isAssignment" | "duration">>;
+type Patch = Partial<Pick<ViewItem, "phase" | "note" | "isAssignment" | "duration" | "sessionBreak">>;
+
+// פיצול שיעור (שבוע) לכמה מפגשים: פריט שמסומן sessionBreak פותח מפגש חדש. הפריט הראשון אף פעם לא פותח (אין מה לפצל לפניו).
+export function sessionsOf(items: { id: number; duration: string | null; sessionBreak?: boolean; item: { kind: string } }[]) {
+  const starts = new Map<number, number>();
+  const minutes: number[] = [0];
+  items.forEach((li, i) => {
+    if (i > 0 && li.sessionBreak) {
+      starts.set(li.id, minutes.length + 1);
+      minutes.push(0);
+    }
+    if (li.item.kind !== "note") minutes[minutes.length - 1] += minutesOf(li.duration);
+  });
+  return { starts, minutes, has: minutes.length > 1 };
+}
+
+// הקו בין מפגשים באותו שיעור: קו עדין עם תווית, ואיקס לביטול הפיצול.
+export function SessionDivider({ n, minutes, onRemove, className = "" }: { n: number; minutes: number; onRemove?: () => void; className?: string }) {
+  return (
+    <div className={`flex items-center gap-2 text-xs font-bold text-muted ${className}`} role="separator" aria-label={`מפגש ${n}`}>
+      <span className="h-0 flex-1 border-t-2 border-dashed border-line" />
+      <span className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-2.5 py-0.5">
+        <Scissors size={12} strokeWidth={2} /> מפגש {n}
+        {minutes > 0 && <span className="font-medium"> · {minutes} דק׳</span>}
+        {onRemove && (
+          <button type="button" className="btn-icon !p-0.5" data-tip="ביטול הפיצול: המפגש מתאחד עם הקודם" aria-label="ביטול הפיצול" onClick={onRemove}>
+            <X size={12} strokeWidth={2} />
+          </button>
+        )}
+      </span>
+      <span className="h-0 flex-1 border-t-2 border-dashed border-line" />
+    </div>
+  );
+}
 
 // צבע עדין לכל שלב: רקע הכרטיס, קו צד, וצבע הצ'יפ.
 const PHASE_STYLE: Record<string, { bg: string; line: string; text: string }> = {
@@ -204,6 +238,16 @@ function Card({ li, types, onType, onChange, onDelete, onPreview }: { types: Typ
                   }}
                 />
                 <MenuItem
+                  icon={<Scissors size={15} strokeWidth={2} />}
+                  label="מפגש חדש מכאן"
+                  hint="פיצול השיעור: קו מפריד לפני הפריט הזה"
+                  checked={Boolean(li.sessionBreak)}
+                  onSelect={() => {
+                    onChange({ sessionBreak: !li.sessionBreak });
+                    close();
+                  }}
+                />
+                <MenuItem
                   icon={<Info size={15} strokeWidth={2} />}
                   label="תצוגה מקדימה"
                   onSelect={() => {
@@ -286,6 +330,7 @@ export default function LessonView({
   const { setNodeRef } = useDroppable({ id: `lesson-${lesson.id}` });
   const items = lesson.items.filter((li) => li.item.kind !== "note");
   const all = lesson.items;
+  const sess = sessionsOf(all);
   const byPhase = new Map<string, number>();
   let total = 0;
   let unset = 0;
@@ -369,13 +414,17 @@ export default function LessonView({
 
       <SortableContext items={all.map((li) => `li-${li.id}`)} strategy={rectSortingStrategy}>
         <div className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(17rem,1fr))]">
-          {all.map((li) =>
-            li.item.kind === "note" ? (
-              <NoteStrip key={li.id} li={li} onDelete={() => onItemDelete(li.id)} />
-            ) : (
-              <Card key={li.id} li={li} types={types} onType={(t) => onType(li.itemId, t)} onChange={(p) => onItemChange(li.id, p)} onDelete={() => onItemDelete(li.id)} onPreview={() => onPreview(li.id)} />
-            ),
-          )}
+          {sess.has && <SessionDivider n={1} minutes={sess.minutes[0]} className="col-span-full" />}
+          {all.map((li) => (
+            <Fragment key={li.id}>
+              {sess.starts.has(li.id) && <SessionDivider n={sess.starts.get(li.id)!} minutes={sess.minutes[sess.starts.get(li.id)! - 1]} className="col-span-full" onRemove={() => onItemChange(li.id, { sessionBreak: false })} />}
+              {li.item.kind === "note" ? (
+                <NoteStrip li={li} onDelete={() => onItemDelete(li.id)} />
+              ) : (
+                <Card li={li} types={types} onType={(t) => onType(li.itemId, t)} onChange={(p) => onItemChange(li.id, p)} onDelete={() => onItemDelete(li.id)} onPreview={() => onPreview(li.id)} />
+              )}
+            </Fragment>
+          ))}
         </div>
         <datalist id="lesson-minutes">
           {[2, 3, 5, 7, 10, 15, 20, 25, 30, 40, 45, 60].map((n) => (

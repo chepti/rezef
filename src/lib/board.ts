@@ -710,6 +710,7 @@ export async function updateLessonItem(
     featured?: boolean;
     duration?: string | null;
     shareNote?: boolean;
+    sessionBreak?: boolean;
   },
 ) {
   const db = await getDb();
@@ -724,6 +725,7 @@ export async function updateLessonItem(
   const set: Partial<typeof lessonItems.$inferInsert> = {};
   if (patch.duration !== undefined) set.duration = patch.duration;
   if (patch.shareNote !== undefined) set.shareNote = patch.shareNote;
+  if (patch.sessionBreak !== undefined) set.sessionBreak = patch.sessionBreak;
   if (patch.note !== undefined) set.note = patch.note.slice(0, 2000);
   if (patch.phase !== undefined) set.phase = patch.phase;
   if (patch.level !== undefined) set.level = patch.level;

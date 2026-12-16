@@ -11,6 +11,7 @@ const schema = z.object({
   instructions: z.string().max(3000).optional(),
   featured: z.boolean().optional(),
   shareNote: z.boolean().optional(),
+  sessionBreak: z.boolean().optional(),
   duration: z.string().regex(DURATION_PATTERN).nullable().optional(),
   move: z.object({ lessonId: z.number().int().positive(), index: z.number().int().min(0) }).optional(),
 });

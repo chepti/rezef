@@ -1,7 +1,7 @@
 "use client";
 
 import { useDialog } from "./dialog";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   closestCorners,
   type CollisionDetection,
@@ -24,7 +24,7 @@ import { CSS } from "@dnd-kit/utilities";
 import TopicBar, { type Topic, topicTint } from "./board-topics";
 import { ScrollArrows, LessonTimeline } from "./board-scroller";
 import FlowGuide from "./board-flow";
-import LessonView from "./board-lesson-view";
+import LessonView, { SessionDivider, sessionsOf } from "./board-lesson-view";
 import { minutesOf } from "@/lib/duration";
 import YearTimeline from "./board-year";
 import Tour, { startTour } from "./Tour";
@@ -92,6 +92,7 @@ import {
   Video,
   X,
   Maximize,
+  Scissors,
 } from "lucide-react";
 
 type Item = {
@@ -117,6 +118,7 @@ type LessonItem = {
   featured?: boolean;
   duration: string | null;
   shareNote: boolean;
+  sessionBreak?: boolean;
   item: Item;
 };
 type Lesson = {
@@ -144,7 +146,7 @@ type BoardData = {
   pace?: PaceInfo;
   viewer?: { isEditor: boolean; isAdmin: boolean; digest?: boolean };
 };
-type ItemPatch = Partial<Pick<LessonItem, "phase" | "note" | "isAssignment" | "instructions" | "duration" | "shareNote">>;
+type ItemPatch = Partial<Pick<LessonItem, "phase" | "note" | "isAssignment" | "instructions" | "duration" | "shareNote" | "sessionBreak">>;
 
 // מה שנגרר מהמחסן: קישור מחומר פתוח (ייווצר פריט) או פריט קיים של המורה.
 type WhCard =
@@ -616,6 +618,16 @@ function ItemRow({
                       setRenaming(true);
                     }}
                   />
+                  <MenuItem
+                    icon={<Scissors size={15} strokeWidth={2} />}
+                    label="מפגש חדש מכאן"
+                    hint="פיצול השיעור: קו מפריד לפני הפריט הזה"
+                    checked={Boolean(li.sessionBreak)}
+                    onSelect={() => {
+                      onChange({ sessionBreak: !li.sessionBreak });
+                      close();
+                    }}
+                  />
                   {li.item.kind === "openstuff" && (
                     <MenuItem
                       icon={<Share2 size={15} strokeWidth={2} />}
@@ -873,6 +885,7 @@ function LessonColumn({
   const [title, setTitle] = useState(lesson.title);
   // אקורדיון: הפריטים דחוסים, ורק אחד נפתח בכל פעם (בלחיצה על החץ שלו).
   const [openItem, setOpenItem] = useState<number | null>(null);
+  const sess = sessionsOf(lesson.items);
 
   return (
     <section
@@ -1055,9 +1068,11 @@ function LessonColumn({
       <SortableContext items={lesson.items.map((li) => `li-${li.id}`)} strategy={verticalListSortingStrategy}>
         <div className="flex flex-col gap-1.5 min-h-6">
           {lesson.items.length === 0 && !dragging && <p className="px-1 text-xs text-muted">גוררים לכאן פריט מהמאגר שלמטה, או מדביקים קישור או תמונה.</p>}
+          {sess.has && <SessionDivider n={1} minutes={sess.minutes[0]} />}
           {lesson.items.map((li) => (
+            <Fragment key={li.id}>
+            {sess.starts.has(li.id) && <SessionDivider n={sess.starts.get(li.id)!} minutes={sess.minutes[sess.starts.get(li.id)! - 1]} onRemove={() => onItemChange(li.id, { sessionBreak: false })} />}
             <ItemRow
-              key={li.id}
               li={li}
               expanded={openItem === li.id}
               onToggle={() => setOpenItem((cur) => (cur === li.id ? null : li.id))}
@@ -1073,6 +1088,7 @@ function LessonColumn({
               onActivity={() => onActivity(li)}
               onEditHtml={() => onHtml({ itemId: li.itemId })}
             />
+            </Fragment>
           ))}
         </div>
       </SortableContext>

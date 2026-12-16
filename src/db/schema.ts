@@ -177,6 +177,8 @@ export const lessonItems = pgTable("lesson_items", {
   duration: text("duration"),
   // המורה הסכימה שהערת השימוש תופיע בחומר פתוח ("איך משתמשים"). ברירת מחדל: פרטית.
   shareNote: boolean("share_note").notNull().default(false),
+  // מפגש חדש מתחיל בפריט הזה: שבוע אחד (שיעור ברצף) אפשר לפצל לכמה מפגשים, עם קו מפריד ביניהם.
+  sessionBreak: boolean("session_break").notNull().default(false),
   // הוחלף ב-duration. נשאר בסכמה כדי לא למחוק עמודה בייצור; אפשר להסיר במיגרציה עתידית.
   minutes: integer("minutes"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
