@@ -2,6 +2,13 @@ import { jwtVerify, SignJWT } from "jose";
 
 export const SESSION_COOKIE = "rezef_session";
 export const STATE_COOKIE = "rezef_state";
+export const NEXT_COOKIE = "rezef_next";
+
+// יעד חזרה אחרי כניסה: רק נתיב פנימי באתר עצמו, כדי שלא יהפוך להפניה לכתובת זרה.
+export function safeNext(raw: string | null | undefined): string | null {
+  if (!raw || raw.length > 1500 || !/^\/(?![/\\])/.test(raw)) return null;
+  return raw;
+}
 const SESSION_DAYS = 30;
 
 function secretKey(name: "REZEF_BRIDGE_SECRET" | "SESSION_SECRET"): Uint8Array {

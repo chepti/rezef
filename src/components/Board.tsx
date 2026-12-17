@@ -42,6 +42,7 @@ import { imageFiles, imageFileToDataUrl } from "./image-upload";
 import GroupSettings from "./board-settings";
 import { PaceStrip, WeekChip, type PaceInfo } from "./board-pace";
 import NoteCard from "./board-note";
+import PlaceMode, { type PlacingItem } from "./board-place";
 import { RichEditor } from "./rich-text";
 import { ActivityDialog, HtmlDialog, looksLikeHtml, type HtmlTarget } from "./board-html";
 import {
@@ -1865,6 +1866,8 @@ export default function Board({ groupId }: { groupId: number }) {
   const [manageOpen, setManageOpen] = useState(false);
   const [terms, setTerms] = useState<Terms>({ classes: [], subjects: [], categories: [] });
   const [notice, setNotice] = useState("");
+  // פריט שהגיע מחומר פתוח ("להוסיף לרצף"): צמוד לעכבר עד שמניחים אותו על שיעור.
+  const [placing, setPlacing] = useState<PlacingItem | null>(null);
   const activeRef = useRef<number | null>(null);
   // הכרטיס שנגרר מהמאגר. נשמר בנפרד, כי אם המאגר נטען מחדש באמצע הגרירה הכרטיס נעלם מה-DOM ו-dnd-kit מאבד את הנתונים שלו.
   const draggedCard = useRef<WhCard | null>(null);
@@ -1942,6 +1945,42 @@ export default function Board({ groupId }: { groupId: number }) {
   }, []);
 
   const bumpWarehouse = () => setWarehouseKey((k) => k + 1);
+
+  useEffect(() => {
+    const p = new URLSearchParams(window.location.search);
+    const url = p.get("add") ?? "";
+    if (!/^https?:\/\//i.test(url) || url.length > 1500) return;
+    let image: string | null = null;
+    try {
+      const u = new URL(p.get("i") ?? "");
+      if (u.protocol === "https:" && (u.hostname === "openstuff.co.il" || u.hostname.endsWith(".openstuff.co.il"))) image = u.href;
+    } catch {}
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPlacing({ url, title: (p.get("t") ?? "").slice(0, 200) || url, image });
+    setExpandedLesson(null);
+    // הכתובת מתנקה, כדי שרענון העמוד לא יוסיף את הפריט שוב.
+    window.history.replaceState(null, "", window.location.pathname);
+  }, []);
+
+  async function placePending(lessonId: number) {
+    if (!placing || busy) return;
+    const lesson = data?.lessons.find((l) => l.id === lessonId);
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/api/lessons/${lessonId}/links`, "POST", { urls: [placing.url] });
+      setPlacing(null);
+      setActiveLesson(lessonId);
+      setNotice(`נוסף לשיעור "${lesson?.title ?? ""}"`);
+      setTimeout(() => setNotice(""), 3500);
+      await load();
+      bumpWarehouse();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "ההוספה נכשלה");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   const addUrls = useCallback(
     async (lessonId: number, urls: string[], index?: number) => {
@@ -2686,6 +2725,7 @@ export default function Board({ groupId }: { groupId: number }) {
         }
       />
 
+      {placing && <PlaceMode item={placing} busy={busy} onPlace={placePending} onCancel={() => setPlacing(null)} />}
       <DndContext
         sensors={sensors}
         collisionDetection={collision}

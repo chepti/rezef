@@ -269,3 +269,15 @@ html {
 @media (prefers-reduced-motion: reduce) {
   .rz-slide-out, .rz-rise, .rz-pop { animation: none; }
 }
+
+/* מצב "פרפר": פריט מחומר פתוח צמוד לעכבר עד שמניחים אותו על שיעור. */
+@keyframes rzf-flutter {
+  0%, 100% { transform: rotate(-3deg); }
+  50% { transform: rotate(3deg) translateY(-2px); }
+}
+.rzf-butterfly { animation: rzf-flutter 1.4s ease-in-out infinite; }
+.rzf-placing [id^="lesson-col-"] { cursor: copy; }
+.rzf-place-over { outline: 3px solid var(--blue); outline-offset: 3px; box-shadow: 0 0 0 8px rgb(118 153 242 / 0.18); }
+@media (prefers-reduced-motion: reduce) {
+  .rzf-butterfly { animation: none; }
+}

@@ -8,6 +8,8 @@ import {
   createSessionToken,
   isAdminClaims,
   isPilotAllowed,
+  NEXT_COOKIE,
+  safeNext,
   SESSION_COOKIE,
   STATE_COOKIE,
   verifyBridgeToken,
@@ -51,7 +53,9 @@ export async function GET(req: NextRequest) {
     teacherId = created.id;
   }
 
-  const res = NextResponse.redirect(`${appUrl(req)}/`);
+  const next = safeNext(req.cookies.get(NEXT_COOKIE)?.value);
+  const res = NextResponse.redirect(`${appUrl(req)}${next ?? "/"}`);
+  res.cookies.delete(NEXT_COOKIE);
   res.cookies.set(SESSION_COOKIE, await createSessionToken(teacherId), {
     ...cookieBase,
     maxAge: 60 * 60 * 24 * 30,
