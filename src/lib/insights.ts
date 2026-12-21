@@ -1,5 +1,5 @@
 // סיכום פעילות התלמידים בקבוצה: מטריצה, נושאים, ענן מושגים, כרטיס תלמיד ותובנות. פונקציות טהורות, בלי DB.
-import { bestGraded, bestPercent, cleanConcept, pct, type AnswerLike } from "./best";
+import { bestGraded, bestPercent, cleanConcept, pct, pollResults, type AnswerLike, type PollResult } from "./best";
 
 export type RawInput = {
   topics: Array<{ id: number; name: string; color: string }>;
@@ -13,7 +13,8 @@ export type RawInput = {
   attempts: Array<{ membershipId: number; lessonItemId: number; seconds: number; answers: AnswerLike[]; progress: number | null; finished: boolean; score: number | null; maxScore: number | null }>;
 };
 
-export type Cell = { status: "none" | "working" | "done"; percent: number | null; attempts: number; seconds: number; help: boolean };
+// firstTry: אחוז השאלות שנענו נכון כבר בפעם הראשונה. hints: בכמה שאלות נעשה שימוש ברמז.
+export type Cell = { status: "none" | "working" | "done"; percent: number | null; firstTry: number | null; hints: number; attempts: number; seconds: number; help: boolean };
 export type ConceptStat = {
   name: string;
   students: number;
@@ -39,6 +40,8 @@ export type Overview = {
     done: number;
     total: number;
     avgPercent: number | null;
+    firstTry: number | null;
+    hints: number;
     seconds: number;
     attempts: number;
     help: number;
@@ -46,6 +49,8 @@ export type Overview = {
     weak: string[];
     open: Array<{ itemTitle: string; q: string; response: string }>;
   }>;
+  // תוצאות סקרים והשערות, לפי פריט.
+  polls: Array<{ itemId: number; title: string; results: PollResult[] }>;
   insights: Insight[];
 };
 
@@ -117,6 +122,11 @@ export function buildOverview(input: RawInput): Overview {
       cells[m.id][it.id] = {
         status: done ? "done" : at.length || sub ? "working" : "none",
         percent: at.length ? bestPercent(at) : null,
+        firstTry: (() => {
+          const g = bestGraded(at);
+          return pct(g.filter((x) => x.firstTry).length, g.length);
+        })(),
+        hints: bestGraded(at).filter((x) => x.hint).length,
         attempts: at.length,
         seconds: at.reduce((s, a) => s + a.seconds, 0),
         help: Boolean(sub?.needsHelp),
@@ -178,7 +188,7 @@ export function buildOverview(input: RawInput): Overview {
         per.set(name, e);
       }
       for (const a of at.flatMap((x) => x.answers)) {
-        if (a.correct !== null || !a.response) continue;
+        if (a.correct !== null || !a.response || a.kind === "poll") continue;
         const key = `${item.id}|${a.id ?? a.q}|${a.response}`;
         if (seenOpen.has(key)) continue;
         seenOpen.add(key);
@@ -192,6 +202,8 @@ export function buildOverview(input: RawInput): Overview {
       done: cs.filter((x) => x.cell.status === "done").length,
       total: cs.length,
       avgPercent: avg(cs.flatMap((x) => (x.cell.percent == null ? [] : [x.cell.percent]))),
+      firstTry: avg(cs.flatMap((x) => (x.cell.firstTry == null ? [] : [x.cell.firstTry]))),
+      hints: cs.reduce((n, x) => n + x.cell.hints, 0),
       seconds: cs.reduce((s, x) => s + x.cell.seconds, 0),
       attempts: mine.length,
       help: cs.filter((x) => x.cell.help).length,
@@ -201,7 +213,12 @@ export function buildOverview(input: RawInput): Overview {
     };
   });
 
-  return { members: input.members, topics: topicRows, lessons: input.lessons, items, cells, topicStats, concepts, students, insights: insightsOf(input, items, concepts, students, cells) };
+  const polls: Overview["polls"] = items.flatMap((it) => {
+    const results = pollResults(input.members.map((m) => (attemptsBy.get(subKey(m.id, it.id)) ?? []).flatMap((a) => a.answers)));
+    return results.length ? [{ itemId: it.id, title: it.title, results }] : [];
+  });
+
+  return { members: input.members, topics: topicRows, lessons: input.lessons, items, cells, topicStats, concepts, students, polls, insights: insightsOf(input, items, concepts, students, cells) };
 }
 
 // תובנות: חוקים פשוטים, בלי AI. כל אחת מצביעה על משהו שכדאי לבדוק.
@@ -226,6 +243,7 @@ function insightsOf(input: RawInput, items: Overview["items"], concepts: Concept
   // שאלה קשה: מעט תלמידים פתרו נכון (הניסיון הטוב ביותר של כל תלמיד).
   type Q = { item: string; text: string; concept: string; c: number; t: number };
   const qs = new Map<string, Q>();
+  const hintCount = new Map<string, number>();
   const byPair = new Map<string, RawInput["attempts"]>();
   for (const a of input.attempts) byPair.set(`${a.membershipId}:${a.lessonItemId}`, [...(byPair.get(`${a.membershipId}:${a.lessonItemId}`) ?? []), a]);
   const titleOf = new Map(items.map((i) => [i.id, i.title]));
@@ -236,11 +254,18 @@ function insightsOf(input: RawInput, items: Overview["items"], concepts: Concept
       const q = qs.get(key) ?? { item: titleOf.get(itemId) ?? "", text: a.q ?? a.key, concept: cleanConcept(a.concept), c: 0, t: 0 };
       q.t++;
       if (a.correct) q.c++;
+      if (a.hint) hintCount.set(key, (hintCount.get(key) ?? 0) + 1);
       qs.set(key, q);
     }
   }
   const hard = [...qs.values()].filter((q) => q.t >= 3 && q.c / q.t < 0.5).sort((a, b) => a.c / a.t - b.c / b.t)[0];
   if (hard) out.push({ tone: "warn", text: `רק ${hard.c} מתוך ${hard.t} פתרו נכון את “${hard.text}”${hard.concept ? ` (מושג: ${hard.concept})` : ""} ב“${hard.item}”.` });
+
+  const hinted = [...qs.entries()]
+    .map(([k, q]) => ({ q, hints: hintCount.get(k) ?? 0 }))
+    .filter((x) => x.hints >= 3 && x.q.t > 0 && x.hints / x.q.t >= 0.4)
+    .sort((a, b) => b.hints / b.q.t - a.hints / a.q.t)[0];
+  if (hinted) out.push({ tone: "info", text: `ב“${hinted.q.item}” ${hinted.hints} מתוך ${hinted.q.t} השתמשו ברמז בשאלה “${hinted.q.text}”. אולי כדאי להסביר אותה מחדש.` });
 
   const weakConcept = concepts.find((c) => c.students >= 3 && c.mastery < 60);
   if (weakConcept) out.push({ tone: "warn", text: `המושג “${weakConcept.name}” חלש: שליטה ממוצעת של ${weakConcept.mastery}% אצל ${weakConcept.students} תלמידים. כדאי לחזור עליו.` });

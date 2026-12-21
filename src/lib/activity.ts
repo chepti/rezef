@@ -112,7 +112,7 @@ export async function readActivityPage(token: string): Promise<string | null> {
 
 export type ActivityEvent =
   | { t: "start" }
-  | { t: "answer"; id?: string; q?: string; concept?: string; correct: boolean | null; response?: string; expected?: string }
+  | { t: "answer"; id?: string; q?: string; concept?: string; correct: boolean | null; response?: string; expected?: string; kind?: "poll"; hint?: boolean }
   | { t: "progress"; percent: number }
   | { t: "finish"; score?: number | null; maxScore?: number | null; summary?: string };
 
@@ -141,7 +141,7 @@ export async function recordActivity(studentId: number, input: ActivityReportInp
   let summary: string | null = null;
   for (const e of input.events) {
     if (e.t === "answer") {
-      answers.push({ id: e.id, q: e.q, concept: e.concept, correct: e.correct, response: e.response, expected: e.expected, at: now });
+      answers.push({ id: e.id, q: e.q, concept: e.concept, correct: e.correct, response: e.response, expected: e.expected, ...(e.kind ? { kind: e.kind } : {}), ...(e.hint ? { hint: true } : {}), at: now });
     } else if (e.t === "progress") {
       progress = Math.round(e.percent);
     } else if (e.t === "finish") {

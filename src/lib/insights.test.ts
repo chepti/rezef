@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bestGraded, bestPercent } from "./best";
+import { bestGraded, bestPercent, pollResults } from "./best";
 import { buildOverview, type RawInput } from "./insights";
 
 const ans = (id: string, correct: boolean, concept = "שברים") => ({ id, q: `שאלה ${id}`, concept, correct, at: 0 });
@@ -32,5 +32,18 @@ describe("סיכום קבוצה", () => {
     expect(o.concepts[0]).toMatchObject({ name: "שברים", students: 3, mastery: 33 });
     expect(o.insights.some((i) => i.text.includes("שברים"))).toBe(true);
     expect(o.cells[1][10].status).toBe("done");
+  });
+});
+
+describe("ניסיון ראשון, רמזים וסקרים", () => {
+  it("ניסיון ראשון נשמר גם כשהתיקון הצליח", () => {
+    const g = bestGraded([{ answers: [{ ...ans("a", false), hint: true }], score: null, maxScore: null }, { answers: [ans("a", true)], score: null, maxScore: null }]);
+    expect(g[0]).toMatchObject({ correct: true, firstTry: false, hint: true, tries: 2 });
+  });
+  it("סקר: נספרת התשובה האחרונה של כל תלמיד", () => {
+    const poll = (r: string, at: number) => ({ id: "p", q: "מה יקרה?", correct: null, kind: "poll" as const, response: r, at });
+    const res = pollResults([[poll("יצוף", 1), poll("יטבע", 2)], [poll("יטבע ", 1)], [poll("יצוף", 1)]]);
+    expect(res[0].total).toBe(3);
+    expect(res[0].counts[0]).toMatchObject({ n: 2 });
   });
 });

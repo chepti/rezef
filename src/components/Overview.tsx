@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Activity, ArrowRight, Check, CircleCheck, Clock, Cloud, Download, Info, Layers, LayoutGrid, LifeBuoy, Pin, RefreshCw, Repeat, TriangleAlert, Users } from "lucide-react";
+import { Activity, ArrowRight, ChartColumn, Lightbulb, Check, CircleCheck, Clock, Cloud, Download, Info, Layers, LayoutGrid, LifeBuoy, Pin, RefreshCw, Repeat, TriangleAlert, Users } from "lucide-react";
 import type { ConceptStat, Overview as Data } from "@/lib/insights";
 import { ActivityDialog } from "./board-html";
 import SubmissionsDialog from "./board-submissions";
@@ -15,6 +15,7 @@ const TABS = [
   { key: "topics", label: "לפי נושא", icon: Layers },
   { key: "concepts", label: "מושגים", icon: Cloud },
   { key: "students", label: "תלמידים", icon: Users },
+  { key: "polls", label: "סקרים והשערות", icon: ChartColumn },
 ] as const;
 type Tab = (typeof TABS)[number]["key"];
 
@@ -35,7 +36,7 @@ const INSIGHT_STYLE = {
 
 function Cell({ cell, label }: { cell: Data["cells"][number][number]; label: string }) {
   const base = "relative flex h-8 w-9 items-center justify-center rounded-lg text-[0.7rem] font-bold tabular-nums";
-  const detail = `${label}${cell.attempts ? ` · ${tries(cell.attempts)}` : ""}${cell.percent != null ? ` · הצלחה ${cell.percent}% (הניסיון הטוב ביותר)` : ""}${cell.seconds ? ` · ${clock(cell.seconds)}` : ""}${cell.help ? " · ביקש/ה עזרה" : ""}`;
+  const detail = `${label}${cell.attempts ? ` · ${tries(cell.attempts)}` : ""}${cell.percent != null ? ` · הצלחה ${cell.percent}% (הניסיון הטוב ביותר)` : ""}${cell.firstTry != null && cell.attempts > 1 ? ` · בניסיון ראשון ${cell.firstTry}%` : ""}${cell.hints ? ` · רמזים: ${cell.hints}` : ""}${cell.seconds ? ` · ${clock(cell.seconds)}` : ""}${cell.help ? " · ביקש/ה עזרה" : ""}`;
   return (
     <span className={`${base} ${cell.status === "done" ? "bg-green-600 text-white" : cell.status === "working" ? "bg-amber-100 text-amber-800 ring-1 ring-amber-300" : "bg-page text-transparent ring-1 ring-line"}`} title={detail}>
       {cell.status === "done" ? (cell.percent != null ? cell.percent : <Check size={14} strokeWidth={2} />) : cell.status === "working" ? (cell.percent != null ? cell.percent : "…") : "·"}
@@ -104,7 +105,7 @@ export default function Overview({ groupId }: { groupId: number }) {
 
   function exportCsv() {
     if (!data) return;
-    const rows: string[][] = [["כינוי", "נושא", "שיעור", "פריט", "סוג", "מצב", "הצלחה באחוזים (הניסיון הטוב ביותר)", "ניסיונות", "זמן עבודה בשניות", "ביקש/ה עזרה"]];
+    const rows: string[][] = [["כינוי", "נושא", "שיעור", "פריט", "סוג", "מצב", "הצלחה באחוזים (הניסיון הטוב ביותר)", "הצלחה בניסיון ראשון באחוזים", "שאלות עם רמז", "ניסיונות", "זמן עבודה בשניות", "ביקש/ה עזרה"]];
     for (const m of data.members)
       for (const it of data.items) {
         const c = data.cells[m.id][it.id];
@@ -117,6 +118,8 @@ export default function Overview({ groupId }: { groupId: number }) {
           it.kind === "html" ? "פעילות" : "מטלה",
           c.status === "done" ? "הושלם" : c.status === "working" ? "בעבודה" : "לא התחיל",
           c.percent == null ? "" : String(c.percent),
+          c.firstTry == null ? "" : String(c.firstTry),
+          String(c.hints),
           String(c.attempts),
           String(c.seconds),
           c.help ? "כן" : "",
@@ -159,7 +162,7 @@ export default function Overview({ groupId }: { groupId: number }) {
       </section>
 
       <div className="flex flex-wrap gap-1.5" role="tablist">
-        {TABS.map((t) => (
+        {TABS.filter((t) => t.key !== "polls" || data.polls.length > 0).map((t) => (
           <button
             key={t.key}
             role="tab"
@@ -301,6 +304,30 @@ export default function Overview({ groupId }: { groupId: number }) {
 
       {tab === "concepts" && <ConceptCloud concepts={data.concepts} selected={concept} onSelect={setConcept} />}
 
+      {tab === "polls" && (
+        <section className="grid gap-4 lg:grid-cols-2">
+          {data.polls.map((p) => (
+            <article key={p.itemId} className="flex flex-col gap-4 rounded-3xl border border-line bg-white p-5 shadow-sm">
+              <h2 className="flex items-center gap-2 text-lg font-extrabold"><ChartColumn size={18} strokeWidth={2} className="text-blue-dark" />{p.title}</h2>
+              {p.results.map((r) => (
+                <div key={r.key}>
+                  <h3 className="mb-2 text-sm font-bold">{r.q} <span className="font-normal text-muted">({r.total} ענו)</span></h3>
+                  <ul className="flex flex-col gap-1.5">
+                    {r.counts.map((c, i) => (
+                      <li key={i} className="flex items-center gap-2 text-sm">
+                        <span className="w-32 shrink-0 truncate" title={c.response}>{c.response}</span>
+                        <span className="h-5 flex-1 overflow-hidden rounded-full bg-page"><span className="block h-full rounded-full bg-blue" style={{ width: `${Math.round((c.n / r.total) * 100)}%` }} /></span>
+                        <span className="w-14 text-end tabular-nums text-muted">{c.n} ({Math.round((c.n / r.total) * 100)}%)</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </article>
+          ))}
+        </section>
+      )}
+
       {tab === "students" && <StudentsTab data={data} picked={picked} onPick={setPicked} onItem={setOpen} />}
 
       {open && (open.kind === "html" ? <ActivityDialog lessonItemId={open.id} title={open.title} url={open.url} onClose={() => { setOpen(null); load(); }} /> : <SubmissionsDialog lessonItemId={open.id} title={open.title} onClose={() => { setOpen(null); load(); }} />)}
@@ -398,6 +425,8 @@ function StudentsTab({ data, picked, onPick, onItem }: { data: Payload; picked: 
             <dl className="ms-auto flex gap-6 text-center">
               <div><dt className="text-xs text-muted">הושלמו</dt><dd className="text-xl font-extrabold tabular-nums">{cur.done}/{cur.total}</dd></div>
               <div><dt className="text-xs text-muted">הצלחה</dt><dd className="text-xl font-extrabold tabular-nums" style={{ color: cur.avgPercent != null ? tone(cur.avgPercent) : undefined }}>{cur.avgPercent != null ? `${cur.avgPercent}%` : "–"}</dd></div>
+              <div><dt className="text-xs text-muted">בניסיון ראשון</dt><dd className="text-xl font-extrabold tabular-nums">{cur.firstTry != null ? `${cur.firstTry}%` : "–"}</dd></div>
+              <div><dt className="text-xs text-muted">שאלות עם רמז</dt><dd className="inline-flex items-center gap-1 text-xl font-extrabold tabular-nums"><Lightbulb size={16} strokeWidth={2} />{cur.hints}</dd></div>
               <div><dt className="text-xs text-muted">זמן עבודה</dt><dd className="inline-flex items-center gap-1 text-xl font-extrabold tabular-nums"><Clock size={16} strokeWidth={2} />{cur.seconds ? clock(cur.seconds) : "–"}</dd></div>
             </dl>
           </div>

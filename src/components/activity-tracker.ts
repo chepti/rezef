@@ -5,7 +5,7 @@ import { useEffect, useState, type RefObject } from "react";
 // אירוע דיווח כפי שהוא נשלח לשרת (אחרי ניקוי של מה שהפעילות שלחה).
 type Ev =
   | { t: "start" }
-  | { t: "answer"; id?: string; q?: string; concept?: string; correct: boolean | null; response?: string; expected?: string }
+  | { t: "answer"; id?: string; q?: string; concept?: string; correct: boolean | null; response?: string; expected?: string; kind?: "poll"; hint?: boolean }
   | { t: "progress"; percent: number }
   | { t: "finish"; score?: number | null; maxScore?: number | null; summary?: string };
 
@@ -45,9 +45,10 @@ function normalize(type: unknown, d: Record<string, unknown>): Ev | null {
   }
   if (type === "finish") return { t: "finish", score: num(d.score), maxScore: num(d.maxScore), summary: text(d.summary, 1000) };
   if (type === "answer") {
-    const open = d.type === "open" || d.kind === "open";
+    const poll = d.type === "poll" || d.kind === "poll";
+    const open = poll || d.type === "open" || d.kind === "open";
     const correct = open ? null : d.correct === true || d.correct === "true" ? true : d.correct === false || d.correct === "false" ? false : null;
-    const ev: Ev = { t: "answer", id: text(d.id, 80), q: text(d.question ?? d.q, 500), concept: text(d.concept, 80), correct, response: text(d.response ?? d.answer, 2000), expected: text(d.expected, 500) };
+    const ev: Ev = { t: "answer", id: text(d.id, 80), q: text(d.question ?? d.q, 500), concept: text(d.concept, 80), correct, response: text(d.response ?? d.answer, 2000), expected: text(d.expected, 500), ...(poll ? { kind: "poll" as const } : {}), ...(d.hint === true || d.hintUsed === true ? { hint: true } : {}) };
     // תשובה בלי שום תוכן לא שווה שורה.
     return ev.q || ev.id || ev.response ? ev : null;
   }

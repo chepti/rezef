@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { bestGraded } from "@/lib/best";
+import { bestGraded, pollResults } from "@/lib/best";
 import { ChartColumn, Check, CircleCheck, CircleX, ClipboardCopy, CodeXml, ExternalLink, Lightbulb, MessageSquareText, RefreshCw, Timer, Users, X } from "lucide-react";
 import { REPORT_SKILL, hasReporting } from "@/lib/report-skill";
 
@@ -157,7 +157,7 @@ export function HtmlDialog({ target, onClose, onSaved }: { target: HtmlTarget; o
 
 /* ---------- נתוני השימוש ---------- */
 
-type Answer = { id?: string; q?: string; concept?: string; correct: boolean | null; response?: string; expected?: string; at: number };
+type Answer = { id?: string; q?: string; concept?: string; correct: boolean | null; response?: string; expected?: string; kind?: "poll"; hint?: boolean; at: number };
 type Attempt = { id: number; seconds: number; answers: Answer[]; progress: number | null; finished: boolean; score: number | null; maxScore: number | null; summary: string; startedAt: string; updatedAt: string };
 type Row = { membershipId: number; nickname: string; attempts: Attempt[] };
 type Report = { reporting: boolean; rows: Row[] };
@@ -207,7 +207,7 @@ function statOf(row: Row): StudentStat {
   const seen = new Set<string>();
   const open = row.attempts
     .flatMap((a) => a.answers)
-    .filter((a) => a.correct === null && a.response)
+    .filter((a) => a.correct === null && a.response && a.kind !== "poll")
     .filter((a) => {
       const key = `${a.id ?? a.q ?? ""}|${a.response}`;
       if (seen.has(key)) return false;
@@ -354,6 +354,7 @@ export function ActivityDialog({ lessonItemId, title, url, onClose }: { lessonIt
   const avgPercent = scored.length ? Math.round(scored.reduce((sum, s) => sum + (s.percent ?? 0), 0) / scored.length) : null;
   const avgSeconds = worked.length ? Math.round(worked.reduce((sum, s) => sum + s.seconds, 0) / worked.length) : 0;
   const allGraded = worked.flatMap((s) => s.graded.map((a) => ({ ...a, nickname: s.row.nickname })));
+  const polls = pollResults(worked.map((s) => s.row.attempts.flatMap((a) => a.answers)));
   const allOpen = worked.flatMap((s) => s.open.map((a) => ({ ...a, nickname: s.row.nickname })));
 
   // קודם מי שמתקשה, אחריו מי שעבד בלי ציון, ובסוף מי שעוד לא התחיל.
@@ -427,7 +428,7 @@ export function ActivityDialog({ lessonItemId, title, url, onClose }: { lessonIt
 
             <div className="flex flex-wrap gap-1.5" role="tablist">
               {TABS.map((t) => {
-                const count = t.key === "concepts" ? concepts.length : t.key === "questions" ? questions.length : t.key === "open" ? allOpen.length : null;
+                const count = t.key === "concepts" ? concepts.length : t.key === "questions" ? questions.length : t.key === "open" ? allOpen.length + polls.length : null;
                 return (
                   <button
                     key={t.key}
@@ -499,8 +500,28 @@ export function ActivityDialog({ lessonItemId, title, url, onClose }: { lessonIt
 
             {tab === "open" &&
               (openGroups.length === 0 ? (
-                <p className="text-sm text-muted">עוד אין תשובות פתוחות.</p>
-              ) : (
+                polls.length === 0 && <p className="text-sm text-muted">עוד אין תשובות פתוחות.</p>
+              ) : null)}
+            {tab === "open" && polls.length > 0 && (
+              <div className="mb-4 flex flex-col gap-4">
+                {polls.map((r) => (
+                  <section key={r.key}>
+                    <h3 className="mb-1.5 text-sm font-bold">{r.q} <span className="font-normal text-muted">(סקר, {r.total} ענו)</span></h3>
+                    <ul className="flex flex-col gap-1.5">
+                      {r.counts.map((c, i) => (
+                        <li key={i} className="flex items-center gap-2 text-sm">
+                          <span className="w-32 shrink-0 truncate" title={c.response}>{c.response}</span>
+                          <span className="h-5 flex-1 overflow-hidden rounded-full bg-page"><span className="block h-full rounded-full bg-blue" style={{ width: `${Math.round((c.n / r.total) * 100)}%` }} /></span>
+                          <span className="w-14 text-end tabular-nums text-muted">{c.n} ({Math.round((c.n / r.total) * 100)}%)</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+              </div>
+            )}
+            {tab === "open" &&
+              (openGroups.length === 0 ? null : (
                 <div className="flex flex-col gap-3">
                   {openGroups.map((g) => (
                     <section key={g.key}>

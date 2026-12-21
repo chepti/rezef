@@ -385,6 +385,9 @@ export type ActivityAnswer = {
   correct: boolean | null;
   response?: string;
   expected?: string;
+  // "poll": שאלת סקר או השערה בלי תשובה נכונה, שהמורה רואה כהתפלגות. hint: התלמיד השתמש ברמז.
+  kind?: "poll";
+  hint?: boolean;
   at: number;
 };
 

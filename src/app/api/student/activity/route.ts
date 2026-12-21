@@ -6,7 +6,7 @@ import { withStudent } from "@/lib/student";
 const text = (max: number) => z.string().max(max).optional();
 const event = z.discriminatedUnion("t", [
   z.object({ t: z.literal("start") }),
-  z.object({ t: z.literal("answer"), id: text(80), q: text(500), concept: text(80), correct: z.boolean().nullable(), response: text(2000), expected: text(500) }),
+  z.object({ t: z.literal("answer"), id: text(80), q: text(500), concept: text(80), correct: z.boolean().nullable(), response: text(2000), expected: text(500), kind: z.literal("poll").optional(), hint: z.boolean().optional() }),
   z.object({ t: z.literal("progress"), percent: z.number().min(0).max(100) }),
   z.object({ t: z.literal("finish"), score: z.number().min(0).max(100000).nullable().optional(), maxScore: z.number().min(0).max(100000).nullable().optional(), summary: text(1000) }),
 ]);
