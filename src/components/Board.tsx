@@ -2526,6 +2526,9 @@ export default function Board({ groupId }: { groupId: number }) {
               <span className="rounded-full bg-coral px-2 py-0.5 text-xs font-bold tabular-nums text-white">{Object.values(subCounts.counts).reduce((n, c) => n + c.help, 0)}</span>
             </button>
           )}
+          <a className="btn btn-ghost" href={`/g/${group.id}/overview`} data-tip="סיכום פעילות התלמידים: מטריצה, נושאים, ענן מושגים, כרטיס תלמיד ותובנות">
+            <ChartColumn size={16} strokeWidth={2} /> סיכום ותובנות
+          </a>
           <button className="btn btn-ghost" onClick={() => setManageOpen(true)} data-tip="לפתוח כמה שיעורים יחד, לסמן מטלות ולבחור מה מובלט לתלמידים">
             <ListChecks size={16} strokeWidth={2} /> ניהול תצוגה
           </button>

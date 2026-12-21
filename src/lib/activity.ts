@@ -3,6 +3,7 @@ import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { getDb, tables } from "@/db";
 import type { ActivityAnswer } from "@/db/schema";
 import { addExistingItem, ownedLesson } from "./board";
+import { bestGraded } from "./best";
 import { hasReporting } from "./report-skill";
 import { HttpError } from "./session";
 
@@ -243,16 +244,22 @@ export async function activityCounts(groupId: number, teacherId: number) {
         .where(inArray(activityAttempts.membershipId, ids))
     : [];
   const per = new Map<number, { students: Set<number>; correct: number; graded: number }>();
+  // הניסיון הטוב ביותר לכל שאלה: תלמיד שתיקן טעות בניסיון שני נספר כנכון.
+  const pairs = new Map<string, typeof rows>();
   for (const r of rows) {
     if (!meaningful(r)) continue;
-    const c = per.get(r.lessonItemId) ?? { students: new Set<number>(), correct: 0, graded: 0 };
-    c.students.add(r.membershipId);
-    for (const a of r.answers) {
-      if (a.correct === null) continue;
+    const k = `${r.membershipId}:${r.lessonItemId}`;
+    pairs.set(k, [...(pairs.get(k) ?? []), r]);
+  }
+  for (const list of pairs.values()) {
+    const { membershipId, lessonItemId } = list[0];
+    const c = per.get(lessonItemId) ?? { students: new Set<number>(), correct: 0, graded: 0 };
+    c.students.add(membershipId);
+    for (const a of bestGraded(list.map((r) => ({ answers: r.answers, score: null, maxScore: null })))) {
       c.graded++;
       if (a.correct) c.correct++;
     }
-    per.set(r.lessonItemId, c);
+    per.set(lessonItemId, c);
   }
   const counts: Record<number, { students: number; percent: number | null }> = {};
   for (const [id, c] of per) counts[id] = { students: c.students.size, percent: c.graded ? Math.round((c.correct / c.graded) * 100) : null };

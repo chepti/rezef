@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { bestGraded } from "@/lib/best";
 import { ChartColumn, Check, CircleCheck, CircleX, ClipboardCopy, CodeXml, ExternalLink, Lightbulb, MessageSquareText, RefreshCw, Timer, Users, X } from "lucide-react";
 import { REPORT_SKILL, hasReporting } from "@/lib/report-skill";
 
@@ -188,7 +189,7 @@ function Bar({ value, label }: { value: number; label?: string }) {
 type StudentStat = {
   row: Row;
   seconds: number;
-  // הניסיון שלפיו מחושבת ההצלחה: האחרון שיש בו תשובות.
+  // הניסיון האחרון שיש בו תשובות: להתקדמות ולציון.
   main: Attempt | null;
   graded: Answer[];
   correct: number;
@@ -200,7 +201,8 @@ type StudentStat = {
 function statOf(row: Row): StudentStat {
   const withAnswers = row.attempts.filter((a) => a.answers.length > 0);
   const main = withAnswers[withAnswers.length - 1] ?? row.attempts[row.attempts.length - 1] ?? null;
-  const graded = (main?.answers ?? []).filter((a) => a.correct !== null);
+  // הניסיון הטוב ביותר לכל שאלה, לאורך כל הניסיונות (טעות בניסיון ראשון לא נשארת אם תוקנה אחר כך).
+  const graded: Answer[] = bestGraded(row.attempts);
   const correct = graded.filter((a) => a.correct).length;
   const seen = new Set<string>();
   const open = row.attempts
@@ -253,6 +255,11 @@ function StudentCard({ s }: { s: StudentStat }) {
             <span className="inline-flex shrink-0 items-center gap-1 text-sm text-muted tabular-nums" data-tip={s.row.attempts.length > 1 ? `זמן עבודה פעיל, ב-${s.row.attempts.length} ניסיונות` : "זמן עבודה פעיל"}>
               <Timer size={14} strokeWidth={2} /> {clock(s.seconds)}
             </span>
+            {s.row.attempts.length > 1 && (
+              <span className="shrink-0 rounded-full bg-page px-2 py-0.5 text-xs text-muted tabular-nums" data-tip="כמה ניסיונות היו. ההצלחה מחושבת לפי הניסיון הטוב ביותר בכל שאלה">
+                {s.row.attempts.length} ניסיונות
+              </span>
+            )}
             {s.percent != null ? (
               <Bar value={s.percent} label={`${s.correct} נכונות מתוך ${s.graded.length}`} />
             ) : (
