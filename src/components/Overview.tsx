@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Activity, ArrowRight, ChartColumn, Lightbulb, Check, CircleCheck, Clock, Cloud, Download, Info, Layers, LayoutGrid, LifeBuoy, Pin, RefreshCw, Repeat, TriangleAlert, Users } from "lucide-react";
+import { Activity, ArrowRight, ChartColumn, Lightbulb, Pencil, Undo2, X, Check, CircleCheck, Clock, Cloud, Download, Info, Layers, LayoutGrid, LifeBuoy, Pin, RefreshCw, Repeat, TriangleAlert, Users } from "lucide-react";
 import type { ConceptStat, Overview as Data } from "@/lib/insights";
 import { ActivityDialog } from "./board-html";
 import SubmissionsDialog from "./board-submissions";
@@ -69,6 +69,9 @@ export default function Overview({ groupId }: { groupId: number }) {
   const [concept, setConcept] = useState<string | null>(null);
   const [open, setOpen] = useState<Item | null>(null);
   const [busy, setBusy] = useState(false);
+  // שינוי שם אחרון, לביטול (כפתור או Ctrl+Z).
+  const [undo, setUndo] = useState<{ id: number; prev: string; next: string } | null>(null);
+  const [renameError, setRenameError] = useState("");
 
   const load = useCallback(async () => {
     setBusy(true);
@@ -93,6 +96,49 @@ export default function Overview({ groupId }: { groupId: number }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
   }, [load]);
+
+  const patchName = useCallback(
+    async (id: number, nickname: string) => {
+      const res = await fetch(`/api/members/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ nickname }) });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        setRenameError(d.error ?? "לא הצלחנו לשמור את השם");
+        return false;
+      }
+      setRenameError("");
+      await load();
+      return true;
+    },
+    [load],
+  );
+
+  async function rename(id: number, prev: string, next: string) {
+    if (next.trim() === prev) return true;
+    const ok = await patchName(id, next);
+    if (ok) setUndo({ id, prev, next: next.trim() });
+    return ok;
+  }
+
+  async function undoRename() {
+    if (!undo) return;
+    const u = undo;
+    setUndo(null);
+    await patchName(u.id, u.prev);
+  }
+
+  // Ctrl+Z מבטל את שינוי השם האחרון (לא בזמן הקלדה בשדה).
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "z" || e.shiftKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
+      if (!undo) return;
+      e.preventDefault();
+      undoRename();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   const lessonOf = useMemo(() => new Map((data?.lessons ?? []).map((l) => [l.id, l])), [data]);
   const topicOf = useMemo(() => new Map((data?.topics ?? []).map((t) => [t.id, t])), [data]);
@@ -328,7 +374,19 @@ export default function Overview({ groupId }: { groupId: number }) {
         </section>
       )}
 
-      {tab === "students" && <StudentsTab data={data} picked={picked} onPick={setPicked} onItem={setOpen} />}
+      {tab === "students" && <StudentsTab data={data} picked={picked} onPick={setPicked} onItem={setOpen} onRename={rename} renameError={renameError} />}
+
+      {undo && (
+        <div className="fixed bottom-16 start-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-full bg-ink px-5 py-2.5 text-sm text-white shadow-lg" role="status" dir="rtl">
+          <span>השם שונה ל“{undo.next}”</span>
+          <button className="inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-1 font-medium hover:bg-white/25" onClick={undoRename}>
+            <Undo2 size={14} strokeWidth={2} /> ביטול
+          </button>
+          <button className="rounded-full p-1 hover:bg-white/15" aria-label="סגירה" onClick={() => setUndo(null)}>
+            <X size={14} strokeWidth={2} />
+          </button>
+        </div>
+      )}
 
       {open && (open.kind === "html" ? <ActivityDialog lessonItemId={open.id} title={open.title} url={open.url} onClose={() => { setOpen(null); load(); }} /> : <SubmissionsDialog lessonItemId={open.id} title={open.title} onClose={() => { setOpen(null); load(); }} />)}
     </main>
@@ -398,7 +456,8 @@ function ConceptCloud({ concepts, selected, onSelect }: { concepts: ConceptStat[
 
 /* ---------- כרטיס תלמיד ---------- */
 
-function StudentsTab({ data, picked, onPick, onItem }: { data: Payload; picked: number | null; onPick: (id: number) => void; onItem: (i: Item) => void }) {
+function StudentsTab({ data, picked, onPick, onItem, onRename, renameError }: { data: Payload; picked: number | null; onPick: (id: number) => void; onItem: (i: Item) => void; onRename: (id: number, prev: string, next: string) => Promise<boolean>; renameError: string }) {
+  const [editing, setEditing] = useState<{ id: number; value: string } | null>(null);
   const order = [...data.students].sort((a, b) => (b.help > 0 ? 1 : 0) - (a.help > 0 ? 1 : 0) || (a.avgPercent ?? 101) - (b.avgPercent ?? 101));
   const cur = data.students.find((s) => s.id === (picked ?? order[0]?.id));
   const lessonOf = new Map(data.lessons.map((l) => [l.id, l]));
@@ -421,7 +480,35 @@ function StudentsTab({ data, picked, onPick, onItem }: { data: Payload; picked: 
         <article className="flex flex-col gap-4 rounded-3xl border border-line bg-white p-6 shadow-sm">
           <div className="flex flex-wrap items-center gap-4">
             <span className="flex h-14 w-14 items-center justify-center rounded-full bg-blue text-2xl font-extrabold text-white">{cur.nickname.charAt(0)}</span>
-            <h2 className="text-2xl font-extrabold">{cur.nickname}</h2>
+            {editing?.id === cur.id ? (
+              <form
+                className="flex items-center gap-2"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (await onRename(cur.id, cur.nickname, editing.value)) setEditing(null);
+                }}
+              >
+                <input
+                  className="field !py-1.5 text-lg font-bold"
+                  value={editing.value}
+                  maxLength={24}
+                  autoFocus
+                  aria-label="שם התלמיד/ה"
+                  onChange={(e) => setEditing({ id: cur.id, value: e.target.value })}
+                  onKeyDown={(e) => e.key === "Escape" && setEditing(null)}
+                />
+                <button type="submit" className="btn btn-primary">שמירה</button>
+                <button type="button" className="btn btn-ghost" onClick={() => setEditing(null)}>ביטול</button>
+              </form>
+            ) : (
+              <h2 className="flex items-center gap-2 text-2xl font-extrabold">
+                {cur.nickname}
+                <button className="btn-icon" aria-label="עריכת השם" data-tip="עריכת השם (למשל כשהוקלד באנגלית או עם אימוג׳ים)" onClick={() => setEditing({ id: cur.id, value: cur.nickname })}>
+                  <Pencil size={16} strokeWidth={2} />
+                </button>
+              </h2>
+            )}
+            {renameError && <p className="basis-full text-sm text-coral">{renameError}</p>}
             <dl className="ms-auto flex gap-6 text-center">
               <div><dt className="text-xs text-muted">הושלמו</dt><dd className="text-xl font-extrabold tabular-nums">{cur.done}/{cur.total}</dd></div>
               <div><dt className="text-xs text-muted">הצלחה</dt><dd className="text-xl font-extrabold tabular-nums" style={{ color: cur.avgPercent != null ? tone(cur.avgPercent) : undefined }}>{cur.avgPercent != null ? `${cur.avgPercent}%` : "–"}</dd></div>
