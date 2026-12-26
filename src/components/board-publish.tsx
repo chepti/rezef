@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import TagInput from "./tag-input";
+import ImageField, { isBlockedImage } from "./image-field";
 
 export type Terms = { classes: string[]; subjects: string[]; categories: string[] };
 
@@ -81,6 +82,7 @@ export default function PublishDialog({
     classes.length === 0 && "כיתה",
     !subject && "תחום דעת",
     !imageUrl.trim() && "תמונה",
+    isBlockedImage(imageUrl) && "תמונה (להדביק או להעלות)",
   ].filter(Boolean) as string[];
 
   async function submit(e: React.FormEvent) {
@@ -188,21 +190,7 @@ export default function PublishDialog({
             <TagInput value={tags} onChange={setTags} />
           </div>
 
-          <div className="flex items-start gap-3">
-            <div className="h-20 w-28 shrink-0 overflow-hidden rounded-2xl bg-blue-soft border border-line">
-              {imageUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={imageUrl} alt="" draggable={false} className="h-full w-full object-cover" />
-              ) : (
-                <div className="h-full w-full flex items-center justify-center text-xs text-muted text-center px-2">אין תמונה</div>
-              )}
-            </div>
-            <label className="flex-1 flex flex-col gap-1 text-sm font-medium">
-              כתובת תמונה
-              <input className="field" dir="ltr" value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="https://..." />
-              <span className="text-xs font-normal text-muted">התמונה נשלפה מהקישור. אפשר להחליף בכתובת של תמונה אחרת.</span>
-            </label>
-          </div>
+          <ImageField value={imageUrl} onChange={setImageUrl} pasteAnywhere />
 
           <label className="flex flex-col gap-1 text-sm font-medium">
             קרדיט
