@@ -974,19 +974,25 @@ function LessonColumn({
             aria-label="שם השיעור"
           />
         </span>
+      </div>
+      {/* הכפתורים בשורה נפרדת, כדי שלכותרת יהיה את כל הרוחב. */}
+      <div className="-mt-1 flex items-center gap-1">
+        <div className="min-w-0 flex-1">
+          <WeekChip week={lesson.week ?? null} thisWeek={thisWeek} isHere={isHere} skipped={Boolean(lesson.skipped)} extension={lesson.kind === "extension"} hours={lesson.hours ?? null} color={color} />
+        </div>
         {/* מצב אחד שחשוב לראות (פתוח לתלמידים), פעולה ראשית אחת (הצגה), והשאר בתפריט. */}
         {lesson.openedAt && (
           <span className="shrink-0 text-green-600" data-tip="השיעור פתוח לתלמידים">
             <Eye size={16} strokeWidth={2} />
           </span>
         )}
-        <button type="button" className="btn-icon shrink-0 !p-1.5" data-tip="תצוגה מרווחת של השיעור" aria-label="תצוגה מרווחת" onClick={onExpand}>
+        <button type="button" className="btn-icon shrink-0 !p-1" data-tip="תצוגה מרווחת של השיעור" aria-label="תצוגה מרווחת" onClick={onExpand}>
           <Maximize size={16} strokeWidth={2} />
         </button>
         {lesson.items.length > 0 && (
           <button
             type="button"
-            className="btn-icon shrink-0 !p-1.5 !text-blue-dark"
+            className="btn-icon shrink-0 !p-1 !text-blue-dark"
             data-tip="הצגה בכיתה במסך מלא"
             aria-label="מצב שיעור"
             onClick={onPresent}
@@ -1076,7 +1082,6 @@ function LessonColumn({
           )}
         </Menu>
       </div>
-      <WeekChip week={lesson.week ?? null} thisWeek={thisWeek} isHere={isHere} skipped={Boolean(lesson.skipped)} extension={lesson.kind === "extension"} hours={lesson.hours ?? null} color={color} />
 
       <SortableContext items={lesson.items.map((li) => `li-${li.id}`)} strategy={verticalListSortingStrategy}>
         <div className="flex flex-col gap-1.5 min-h-6">

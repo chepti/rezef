@@ -40,7 +40,7 @@ export function WeekChip({
 }) {
   const past = !!week && !!thisWeek && week < thisWeek && !isHere;
   return (
-    <div className="-mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+    <div className="flex flex-wrap items-center gap-1.5 text-xs">
       {skipped ? (
         <span className="rounded-full bg-page px-2.5 py-0.5 text-muted" data-tip="השיעור לא תופס שבוע בקצב">
           מדלגים
