@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import TagInput from "./tag-input";
-import ImageField, { isBlockedImage } from "./image-field";
+import ImageField from "./image-field";
 
 export type Terms = { classes: string[]; subjects: string[]; categories: string[] };
 
@@ -82,7 +82,6 @@ export default function PublishDialog({
     classes.length === 0 && "כיתה",
     !subject && "תחום דעת",
     !imageUrl.trim() && "תמונה",
-    isBlockedImage(imageUrl) && "תמונה (להדביק או להעלות)",
   ].filter(Boolean) as string[];
 
   async function submit(e: React.FormEvent) {

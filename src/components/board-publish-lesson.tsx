@@ -4,7 +4,7 @@ import { useState } from "react";
 import { ChevronDown, ChevronUp, ExternalLink, X } from "lucide-react";
 import TagInput from "./tag-input";
 import type { PublishContext, Terms } from "./board-publish";
-import ImageField, { isBlockedImage } from "./image-field";
+import ImageField from "./image-field";
 
 export type LessonForPublish = {
   id: number;
@@ -93,7 +93,7 @@ export default function PublishLessonDialog({
       if (!subject) out.push("תחום דעת");
       for (const r of newOnes) {
         const row = rows[r.id];
-        const missing = [!row.title.trim() && "כותרת", !row.intro.trim() && "פתיח", !row.imageUrl.trim() && "תמונה", isBlockedImage(row.imageUrl) && "תמונה (להדביק או להעלות בפרטי ההגשה)"].filter(Boolean);
+        const missing = [!row.title.trim() && "כותרת", !row.intro.trim() && "פתיח", !row.imageUrl.trim() && "תמונה"].filter(Boolean);
         if (missing.length) out.push(`${r.item.title.slice(0, 28)}: ${missing.join(", ")}`);
       }
     }

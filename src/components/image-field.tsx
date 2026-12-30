@@ -4,9 +4,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Upload } from "lucide-react";
 import { imageFiles, imageFileToDataUrl } from "./image-upload";
 
-// Canva חוסמת הורדה של התמונות שלה משרתים (403), ולכן כתובת כזו תיכשל בפרסום.
-export const isBlockedImage = (url: string) => /^https?:\/\/(www\.)?canva\.com\/design\//i.test(url.trim());
-
 // תמונה להגשה: כתובת, העלאה מהמחשב, או הדבקה של צילום מסך.
 export default function ImageField({ value, onChange, pasteAnywhere }: { value: string; onChange: (url: string) => void; pasteAnywhere?: boolean }) {
   const [busy, setBusy] = useState(false);
@@ -47,8 +44,6 @@ export default function ImageField({ value, onChange, pasteAnywhere }: { value: 
     return () => window.removeEventListener("paste", onPaste, true);
   }, [pasteAnywhere, upload]);
 
-  const blocked = isBlockedImage(value);
-
   return (
     <div
       className="flex items-start gap-3"
@@ -73,11 +68,6 @@ export default function ImageField({ value, onChange, pasteAnywhere }: { value: 
           כתובת תמונה
           <input className="field" dir="ltr" value={value} onChange={(e) => onChange(e.target.value)} placeholder="https://..." />
         </label>
-        {blocked && (
-          <span className="text-xs font-normal text-coral">
-            אי אפשר להוריד את התמונה הזו מ-Canva. אפשר לצלם אותה מהמסך (Win+Shift+S) ולהדביק כאן עם Ctrl+V, או להעלות קובץ.
-          </span>
-        )}
         <button type="button" className="btn btn-ghost self-start !py-1.5 text-sm" onClick={() => input.current?.click()} disabled={busy}>
           <Upload size={16} strokeWidth={2} /> {busy ? "מעלים…" : "העלאת תמונה"}
         </button>
